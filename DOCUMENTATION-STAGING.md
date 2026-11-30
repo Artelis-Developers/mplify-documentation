@@ -688,6 +688,18 @@ list.
 ## Worked integration example
 
 This example requests Online-Business at 1000 Mbps down / 500 Mbps up for 12 months.
+
+**For Online-Corporate, follow the same steps** with three changes to every item's
+`product`, in the POQ, the quote and the order alike:
+
+| | Online-Business (this example) | Online-Corporate |
+|---|---|---|
+| `productConfiguration.@type` | `BROADBAND` | `DIA` |
+| `productOffering.id` | `ONLINE-BUSINESS-1000/500`: download / upload | `ONLINE-CORPORATE-200`: one rate, both directions |
+| egress and ingress `irValue` | `1000` and `500` | both `200` |
+
+Everything else, the IPv4 prefix options included, is the same. Take the offering ids
+and terms from [`GET /productOffering`](#product-catalogue).
 Confirm the offering and term with Cegecom; an example does not establish that a
 product is available at your address. Requests and responses are illustrative: the
 responses were captured on staging, with ids, S-VLANs and amounts replaced.
