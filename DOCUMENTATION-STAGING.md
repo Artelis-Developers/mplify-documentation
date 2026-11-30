@@ -4,7 +4,7 @@
 
 # Cegecom MEF LSO Sonata (Billie) API
 
-**Last updated:** 20 November 2026
+**Last updated:** 30 November 2026
 
 Serviceability, quoting and ordering for Carrier Ethernet and internet access, to the
 **MEF LSO Sonata Billie** release.
@@ -18,7 +18,7 @@ and the example responses are from those runs.
 Carrier Ethernet was tested with an authorised test ENNI; use your own assigned
 handover reference when integrating.
 
-**Latest change:** Upcoming (Breaking), an offering id of the other internet product is refused as not found for the item's `@type` - see [Changelog](#changelog).
+**Latest change:** 30 November 2026 (Breaking), an offering id of the other internet product is refused as not found for the item's `@type` - see [Changelog](#changelog).
 
 Cegecom supplies your environment URL, credentials and handover references; the
 offerings you can quote are listed by [`GET /productOffering`](#product-catalogue).
@@ -2005,7 +2005,7 @@ production. It is dated with the day it reaches production.
 to you. Above all: **address ids issued before 13 November 2026 no longer work.**
 Validate each saved address again and store the id returned.
 
-### Upcoming - Breaking - on staging, not yet in production
+### 30 November 2026 - Breaking
 
 | Change | Before | Now |
 |---|---|---|
