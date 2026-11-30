@@ -1,19 +1,20 @@
 # Cegecom MEF LSO Sonata (Billie) API
 
-**Last updated:** 20 November 2026
+**Last updated:** 30 November 2026
 
 Serviceability, quoting and ordering for Carrier Ethernet and internet access, to the
 **MEF LSO Sonata Billie** release.
 
 This is the reference for buyers integrating with us. **Reviewed against the current
-implementation on 12 October 2026.** Examples use illustrative values and have been
+implementation on 30 November 2026.** Examples use illustrative values and are
 checked with the request validators; they are not promises of serviceability or price.
 The Broadband and Carrier Ethernet worked flows, retrieval, `externalId` filters and
-quote decline were also verified against the staging API on **12 October 2026**.
+quote decline were also run against the staging API on **24 and 30 November 2026**,
+and the example responses are from those runs.
 Carrier Ethernet was tested with an authorised test ENNI; use your own assigned
 handover reference when integrating.
 
-**Latest change:** 20 November 2026 (Breaking), a firm quote must name its POQ item and answers what that POQ item said; budgetary quotes are answered budgetary - see [Changelog](#changelog).
+**Latest change:** 30 November 2026 (Breaking), an offering id of the other internet product is refused as not found for the item's `@type` - see [Changelog](#changelog).
 
 Cegecom supplies your environment URL, credentials and handover references; the
 offerings you can quote are listed by [`GET /productOffering`](#product-catalogue).
@@ -27,6 +28,9 @@ Confirm availability in your assigned environment before going live.
 - [The flow](#the-flow)
 - [Base URL and authentication](#base-url-and-authentication)
 - [What we require of a request](#what-we-require-of-a-request)
+  - [The MEF specification and optional fields](#the-mef-specification-and-optional-fields)
+  - [Internet product configuration](#internet-product-configuration)
+  - [IPv4 prefix options](#ipv4-prefix-options)
 - [Endpoints](#endpoints)
   - [Address validation](#address-validation)
   - [Retrieve an address](#retrieve-an-address)
@@ -107,8 +111,9 @@ Use the API key **value** in the header; do not send its identifier as a credent
 Send `Content-Type: application/json` on POST requests. Keep keys out of source code
 and logs. Use the same buyer credentials throughout a linked flow.
 
-A missing or unknown key is rejected with HTTP 403. Errors rejected before reaching
-the service may have a different body from the MEF error examples below.
+A missing or unknown key is rejected with HTTP 403 and the body
+`{"message": "Forbidden"}`. That answer comes from the gateway in front of the service,
+so it does not have the shape described under [Errors](#errors).
 
 ---
 
@@ -147,6 +152,67 @@ records; omit it and you get our id only.
 - anything under [Not yet implemented](#not-yet-implemented) — we refuse rather than
   accept and ignore.
 
+### The MEF specification and optional fields
+
+This API implements the MEF LSO Sonata **Billie** release. Request and response shapes
+are those of the Billie API definitions, and the Access E-Line and Operator UNI
+configurations are the Billie product schemas named by the URNs in this document
+(`urn:mef:lso:spec:sonata:access-eline:v2.0.0:poq` and so on). MEF publishes both in the
+[MEF LSO Sonata SDK](https://github.com/MEF-GIT/MEF-LSO-Sonata-SDK); use its Billie
+release.
+
+This document does not repeat the specification. It states what we require beyond it,
+what we refuse, what our values mean, and the two configurations MEF does not define
+([below](#internet-product-configuration)).
+
+**Optional fields are accepted, kept and compared.** A field the schema allows and this
+document does not mention is accepted, stored with your request and returned on the
+answer, but we do not act on it. It still matters later: a quote item must describe the
+same product as its POQ item, and an order item the same as its quote item, optional
+fields included, in presence and value. Send the same `product` through the flow; for
+Carrier Ethernet only the URN suffix of `@type` changes (`:poq`, `:quote`, `:order`).
+
+**What we act on in a Carrier Ethernet configuration:**
+
+| Field | Product | What we do with it |
+|---|---|---|
+| `@type` | both | selects the product; the URN must be the one for the endpoint you call |
+| `uniEp.ovcEndPointMap`, `enniEp.ovcEndPointMap` | Access E-Line | `mapType` must be `FORM_U` at the UNI and `FORM_E` at the ENNI; the ENNI's S-VLAN is `ovcEndPointMapFormE` (see [S-VLANs on the ENNI](#s-vlans-on-the-enni)) |
+| `ingressBandwidthProfilePerClassOfServiceName[].bwpFlow.cir` at `uniEp` and `enniEp` | Access E-Line | the rate, with `irUnits`: upload at the UNI, download at the ENNI. It must be the offering's rate |
+| `listOfClassOfServiceNames`, `classOfServiceName` | Access E-Line | must be `Basic` |
+| `product.productRelationship` with `ENNI_REFERENCE` | Access E-Line | your handover, which must be assigned to your API key |
+
+The UNI's physical link (`listofPhysicalLinks`) is not checked by the API; agree it with
+Cegecom.
+
+### Internet product configuration
+
+Online-Business (`BROADBAND`) and Online-Corporate (`DIA`) use Cegecom's own
+configurations. MEF defines no schema for them, so this table is all of it:
+
+| Field | | Meaning |
+|---|---|---|
+| `@type` | required | `BROADBAND` or `DIA` |
+| `ipUni.egressBandwidthProfileEnvelope.cir` | required | the download rate: `irValue` and `irUnits` |
+| `ipUni.ingressBandwidthProfileEnvelope.cir` | required | the upload rate: `irValue` and `irUnits` |
+| `wanIpv4Prefix` | optional | see [IPv4 prefix options](#ipv4-prefix-options) |
+| `lanIpv4Prefix` | optional | see [IPv4 prefix options](#ipv4-prefix-options) |
+
+Both rates must equal the offering's: `ONLINE-BUSINESS-1000/500` is 1000 Mbps down and
+500 Mbps up, `ONLINE-CORPORATE-200` is 200 Mbps both ways (see
+[Products and terms](#products-and-terms)). Anything else in the configuration is
+accepted and kept, as described above, and has no effect.
+
+```json
+{
+  "@type": "BROADBAND",
+  "ipUni": {
+    "egressBandwidthProfileEnvelope": { "cir": { "irValue": 1000, "irUnits": "MBPS" } },
+    "ingressBandwidthProfileEnvelope": { "cir": { "irValue": 500, "irUnits": "MBPS" } }
+  }
+}
+```
+
 ### IPv4 prefix options
 
 Broadband (`BROADBAND`) and Online-Corporate (`DIA`) products accept two optional
@@ -178,18 +244,9 @@ Values must use IPv4 prefix notation from `/0` to
 `422 referenceNotFound` during POQ or Quote. These errors identify the field with
 `propertyPath`. Order checks the agreed configuration and uses the quoted price.
 
-The selected LAN and WAN recurring and installation charges are added to the product
-charges, including the default WAN `/30`. The client's global discount, their
-discount for that specific product, and the product's discount in the assigned
-price list are added together and applied to the combined amounts. Missing or zero
-discounts add nothing; no discount overrides another. MRC and NRC are calculated
-independently, floored at zero and rounded once to two decimals at the end.
-The quote returns one final recurring charge and
-one final installation charge per priced item, including both selected options.
-
-Product prices use the price list assigned to your client account. An assignment
-is required; a missing assignment returns `500 internalError` and must be corrected
-on the client account. IPv4 option charges are shared across price lists.
+The charges for the selected prefixes, including the default WAN `/30`, are included
+in the item's price: a quote returns one recurring and one installation charge per
+priced item. Prices are those agreed for your account.
 
 ### The five ids
 
@@ -301,9 +358,9 @@ apartment equals one of the `subUnitNumber`s, ignoring only case and spacing.
   `provideAlternative` not `true`, `fail`.
 
 **Apartments are matched exactly as we hold them, and not interpreted.** We hold
-the supplier's designation of each unit: often a floor-and-number code (`302` is
-floor 3, unit 02), sometimes with the label on the door (`101 (A35)`), sometimes a
-room name (`LOCAL TECHNIQUE`). Flat `2` on floor 3 does not match `302`; you receive
+each unit's designation as it is recorded for the network: often a floor-and-number
+code (`302` is floor 3, unit 02), sometimes with the label on the door (`101 (A35)`),
+sometimes a room name (`LOCAL TECHNIQUE`). Flat `2` on floor 3 does not match `302`; you receive
 the floor's units to choose from instead. Every unit is returned with
 `subUnitType: UNIT`, because we do not know whether it is a flat, a shop or a room.
 
@@ -361,6 +418,8 @@ verification; our address is in `relatedContactInformation` on the same response
 **Handover capacity is not checked.** For an Access E-Line we confirm that the ENNI
 you name exists and is assigned to your API key. We do not check its remaining
 capacity; managing the aggregate carried over your handover is yours.
+
+<a id="s-vlans-on-the-enni"></a>
 
 **S-VLANs on the ENNI.** An Access E-Line POQ must name the S-VLAN in
 `enniEp.ovcEndPointMap.ovcEndPointMapFormE`, and it must be free on that ENNI and
@@ -626,7 +685,8 @@ list.
 
 This example requests Online-Business at 1000 Mbps down / 500 Mbps up for 12 months.
 Confirm the offering and term with Cegecom; an example does not establish that a
-product is available at your address. Requests and response excerpts are illustrative.
+product is available at your address. Requests and responses are illustrative: the
+responses were captured on staging, with ids and amounts replaced.
 
 Replace `ADDRESS_ID`, `POQ_ID`, `QUOTE_ID` and `ORDER_ID` with values returned in
 your own flow. They are placeholders, not ids to send unchanged. Treat returned ids
@@ -671,12 +731,33 @@ curl -sS -X POST "$BASE/geographicAddressValidation" \
 ```
 
 For `validationResult: "success"`, copy `bestMatchGeographicAddress.id` to
-`ADDRESS_ID`. For example, this response excerpt identifies the field to use:
+`ADDRESS_ID`. The response:
 
 ```json
 {
   "validationResult": "success",
-  "bestMatchGeographicAddress": { "id": "ADDRESS_ID" }
+  "provideAlternative": true,
+  "submittedGeographicAddress": {
+    "@type": "FieldedAddress",
+    "streetName": "Rue de Gibraltar",
+    "streetNr": "18",
+    "postcode": "1624",
+    "city": "Luxembourg",
+    "country": "Luxembourg"
+  },
+  "bestMatchGeographicAddress": {
+    "@type": "FieldedAddress",
+    "id": "ADDRESS_ID",
+    "href": "https://<host>/<stage>/billie/geographicAddress/ADDRESS_ID",
+    "streetName": "RUE DE GIBRALTAR",
+    "streetNr": "18",
+    "postcode": "1624",
+    "city": "LUXEMBOURG",
+    "country": "Luxembourg",
+    "hasPublicSite": false,
+    "allowsNewSite": true
+  },
+  "alternateGeographicAddress": []
 }
 ```
 
@@ -729,9 +810,6 @@ Save this as `poq-request.json`, substituting the returned address id:
         },
         "productConfiguration": {
           "@type": "BROADBAND",
-          "ipvc": {
-            "ipvcEndPoint": {}
-          },
           "ipUni": {
             "egressBandwidthProfileEnvelope": {
               "cir": {
@@ -745,14 +823,6 @@ Save this as `poq-request.json`, substituting the returned address id:
                 "irUnits": "MBPS"
               }
             }
-          },
-          "ipUniAccessLink": {},
-          "ipUniAccessLinkTrunk": {
-            "ethernetPhysicalLink": [
-              {
-                "physicalLayer": "1000BASE_T"
-              }
-            ]
           }
         },
         "place": [
@@ -781,6 +851,114 @@ is always expressed in days. A completed POQ (`done.ready`) means the assessment
 is finished; it does not mean every item is green. Discuss yellow results with
 Cegecom before committing to delivery. A red result is not a serviceable offering and
 carries no `installationInterval`; contact Cegecom for manual verification.
+
+Our seller contact is added to `relatedContactInformation`, and `wanIpv4Prefix: "/30"`
+to the configuration because no WAN prefix was asked for. `guaranteedUntilDate` is
+how long a quote may rely on this answer.
+
+<details>
+<summary>Example response (<code>201 Created</code>)</summary>
+
+```json
+{
+  "externalId": "buyer-demo-poq-001",
+  "instantSyncQualification": true,
+  "relatedContactInformation": [
+    {
+      "number": "+352123456789",
+      "emailAddress": "integration@example.com",
+      "role": "buyerContactInformation",
+      "name": "Integration Contact"
+    },
+    {
+      "number": "+352264991",
+      "emailAddress": "sales@cegecom.lu",
+      "role": "sellerContactInformation",
+      "organization": "Cegecom",
+      "name": "Cegecom Sales",
+      "postalAddress": {
+        "@type": "FieldedAddress",
+        "role": "postalAddress",
+        "streetName": "Rue Jean Piret",
+        "streetNr": "3",
+        "postcode": "2350",
+        "locality": "Gasperich",
+        "city": "Luxembourg",
+        "country": "Luxembourg"
+      }
+    }
+  ],
+  "provideAlternative": false,
+  "productOfferingQualificationItem": [
+    {
+      "id": "BROADBAND",
+      "action": "add",
+      "state": "done.ready",
+      "serviceabilityConfidence": "green",
+      "serviceabilityConfidenceReason": "Serviceable (bitstream profile available)",
+      "subjectToFeasibilityCheck": false,
+      "stateChange": [
+        {
+          "changeReason": "POQ item processing completed.",
+          "changeDate": "2026-11-30T13:07:18.228495+00:00",
+          "state": "done.ready"
+        }
+      ],
+      "product": {
+        "productOffering": {
+          "id": "ONLINE-BUSINESS-1000/500"
+        },
+        "productConfiguration": {
+          "@type": "BROADBAND",
+          "ipUni": {
+            "egressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 1000,
+                "irUnits": "MBPS"
+              }
+            },
+            "ingressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 500,
+                "irUnits": "MBPS"
+              }
+            }
+          },
+          "wanIpv4Prefix": "/30"
+        },
+        "place": [
+          {
+            "role": "INSTALL_LOCATION",
+            "id": "ADDRESS_ID",
+            "@type": "GeographicAddressRef"
+          }
+        ]
+      },
+      "terminationError": [],
+      "alternateProductOfferingProposal": [],
+      "installationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "guaranteedUntilDate": "2027-11-30T13:07:22.608591Z"
+    }
+  ],
+  "effectiveQualificationDate": "2026-11-30T13:07:22.608620Z",
+  "expectedPOQCompletionDate": "2026-11-30T13:07:22.608620Z",
+  "stateChange": [
+    {
+      "changeReason": "POQ processing completed",
+      "changeDate": "2026-11-30T13:07:22.608620Z",
+      "state": "done.ready"
+    }
+  ],
+  "href": "https://<host>/<stage>/billie/productOfferingQualification/POQ_ID",
+  "id": "POQ_ID",
+  "state": "done.ready"
+}
+```
+
+</details>
 
 ### 3. Request a quote
 
@@ -822,9 +1000,6 @@ Save this as `quote-request.json`, substituting `ADDRESS_ID` and `POQ_ID`:
         },
         "productConfiguration": {
           "@type": "BROADBAND",
-          "ipvc": {
-            "ipvcEndPoint": {}
-          },
           "ipUni": {
             "egressBandwidthProfileEnvelope": {
               "cir": {
@@ -838,14 +1013,6 @@ Save this as `quote-request.json`, substituting `ADDRESS_ID` and `POQ_ID`:
                 "irUnits": "MBPS"
               }
             }
-          },
-          "ipUniAccessLink": {},
-          "ipUniAccessLinkTrunk": {
-            "ethernetPhysicalLink": [
-              {
-                "physicalLayer": "1000BASE_T"
-              }
-            ]
           }
         }
       },
@@ -869,6 +1036,161 @@ items. The POQ reference needs both `productOfferingQualificationId` and `id`.
 Copy the quote's top-level `id` to `QUOTE_ID`; retain its item id `item-1`.
 Review the returned prices, currency, term, quote level, installation interval and
 validity window. Use the returned figures; no fixed price is implied by this example.
+
+`quoteItemPrice` holds one `nonRecurring` (installation) and one `recurring`
+(monthly) charge, without tax (`dutyFreeAmount`). `quoteLevel` is `firm` because
+the POQ item was green.
+
+<details>
+<summary>Example response (<code>201 Created</code>)</summary>
+
+```json
+{
+  "id": "QUOTE_ID",
+  "href": "https://<host>/<stage>/billie/quote/QUOTE_ID",
+  "state": "approved.orderable",
+  "quoteLevel": "firm",
+  "externalId": "buyer-demo-quote-001",
+  "buyerRequestedQuoteLevel": "firm",
+  "instantSyncQuote": true,
+  "effectiveQuoteCompletionDate": "2026-11-30T13:07:35.228200Z",
+  "expectedQuoteCompletionDate": "2026-11-30T13:09:35.228200Z",
+  "quoteDate": "2026-11-30T13:07:35.228200Z",
+  "validFor": {
+    "startDateTime": "2026-11-30T13:07:35.228200Z",
+    "endDateTime": "2027-02-28T13:07:35.228200Z"
+  },
+  "relatedContactInformation": [
+    {
+      "number": "+352123456789",
+      "emailAddress": "integration@example.com",
+      "role": "buyerContactInformation",
+      "name": "Integration Contact"
+    },
+    {
+      "number": "+352264991",
+      "emailAddress": "sales@cegecom.lu",
+      "role": "sellerContactInformation",
+      "organization": "Cegecom",
+      "name": "Cegecom Sales",
+      "postalAddress": {
+        "@type": "FieldedAddress",
+        "role": "postalAddress",
+        "streetName": "Rue Jean Piret",
+        "streetNr": "3",
+        "postcode": "2350",
+        "locality": "Gasperich",
+        "city": "Luxembourg",
+        "country": "Luxembourg"
+      }
+    }
+  ],
+  "note": [],
+  "quoteItem": [
+    {
+      "id": "item-1",
+      "action": "add",
+      "state": "approved.orderable",
+      "subjectToFeasibilityCheck": false,
+      "quoteItemInstallationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "product": {
+        "place": [
+          {
+            "role": "INSTALL_LOCATION",
+            "id": "ADDRESS_ID",
+            "@type": "GeographicAddressRef"
+          }
+        ],
+        "productOffering": {
+          "id": "ONLINE-BUSINESS-1000/500"
+        },
+        "productConfiguration": {
+          "@type": "BROADBAND",
+          "ipUni": {
+            "egressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 1000,
+                "irUnits": "MBPS"
+              }
+            },
+            "ingressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 500,
+                "irUnits": "MBPS"
+              }
+            }
+          },
+          "wanIpv4Prefix": "/30"
+        },
+        "productRelationship": []
+      },
+      "requestedQuoteItemTerm": {
+        "duration": {
+          "amount": 12,
+          "units": "calendarMonths"
+        }
+      },
+      "quoteItemTerm": [
+        {
+          "duration": {
+            "amount": 12,
+            "units": "calendarMonths"
+          },
+          "rollInterval": {
+            "amount": 1,
+            "units": "calendarMonths"
+          }
+        }
+      ],
+      "quoteItemPrice": [
+        {
+          "name": "Installation Fee",
+          "description": "One-time installation and setup fee",
+          "priceType": "nonRecurring",
+          "price": {
+            "dutyFreeAmount": {
+              "value": 100.0,
+              "unit": "EUR"
+            }
+          }
+        },
+        {
+          "name": "Monthly Service Fee",
+          "description": "1000/500 Mbps service monthly fee",
+          "priceType": "recurring",
+          "recurringChargePeriod": "month",
+          "price": {
+            "dutyFreeAmount": {
+              "value": 50.0,
+              "unit": "EUR"
+            }
+          }
+        }
+      ],
+      "note": [],
+      "relatedContactInformation": [],
+      "quoteItemRelationship": [],
+      "terminationError": [],
+      "productOfferingQualificationItem": {
+        "id": "BROADBAND",
+        "productOfferingQualificationId": "POQ_ID"
+      }
+    }
+  ],
+  "stateChange": [
+    {
+      "state": "approved.orderable",
+      "changeDate": "2026-11-30T13:07:35.228200Z",
+      "changeReason": "Quote processing completed successfully."
+    }
+  ]
+}
+```
+
+</details>
 
 ### 4. Place an order
 
@@ -905,9 +1227,6 @@ Save this as `order-request.json`, substituting `QUOTE_ID`:
         },
         "productConfiguration": {
           "@type": "BROADBAND",
-          "ipvc": {
-            "ipvcEndPoint": {}
-          },
           "ipUni": {
             "egressBandwidthProfileEnvelope": {
               "cir": {
@@ -921,14 +1240,6 @@ Save this as `order-request.json`, substituting `QUOTE_ID`:
                 "irUnits": "MBPS"
               }
             }
-          },
-          "ipUniAccessLink": {},
-          "ipUniAccessLinkTrunk": {
-            "ethernetPhysicalLink": [
-              {
-                "physicalLayer": "1000BASE_T"
-              }
-            ]
           }
         }
       },
@@ -952,6 +1263,95 @@ as the referenced quote item. Every configuration attribute is compared, includi
 both bandwidth values and their individual units. Optional fields must match in
 presence and value; values are not inherited from the quote. A quote reference alone
 is insufficient. A stated contract term must also agree with the quote.
+
+<details>
+<summary>Example response (<code>201 Created</code>)</summary>
+
+```json
+{
+  "id": "ORDER_ID",
+  "href": "https://<host>/<stage>/billie/productOrder/ORDER_ID",
+  "externalId": "buyer-demo-order-001",
+  "state": "acknowledged",
+  "orderDate": "2026-11-30T13:07:36.007931+00:00",
+  "productOrderItem": [
+    {
+      "id": "item-1",
+      "action": "add",
+      "product": {
+        "place": [
+          {
+            "role": "INSTALL_LOCATION",
+            "id": "ADDRESS_ID",
+            "@type": "GeographicAddressRef"
+          }
+        ],
+        "productOffering": {
+          "id": "ONLINE-BUSINESS-1000/500"
+        },
+        "productConfiguration": {
+          "@type": "BROADBAND",
+          "ipUni": {
+            "egressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 1000,
+                "irUnits": "MBPS"
+              }
+            },
+            "ingressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 500,
+                "irUnits": "MBPS"
+              }
+            }
+          },
+          "wanIpv4Prefix": "/30"
+        }
+      },
+      "quoteItem": {
+        "id": "item-1",
+        "quoteId": "QUOTE_ID"
+      },
+      "state": "acknowledged"
+    }
+  ],
+  "stateChange": [
+    {
+      "state": "acknowledged",
+      "changeDate": "2026-11-30T13:07:36.007931+00:00",
+      "reason": "Order received"
+    }
+  ],
+  "note": [],
+  "relatedContactInformation": [
+    {
+      "role": "productOrderContact",
+      "name": "Integration Contact",
+      "emailAddress": "integration@example.com",
+      "number": "+352123456789"
+    },
+    {
+      "number": "+352264991",
+      "emailAddress": "sales@cegecom.lu",
+      "role": "sellerContact",
+      "organization": "Cegecom",
+      "name": "Cegecom Sales",
+      "postalAddress": {
+        "@type": "FieldedAddress",
+        "role": "postalAddress",
+        "streetName": "Rue Jean Piret",
+        "streetNr": "3",
+        "postcode": "2350",
+        "locality": "Gasperich",
+        "city": "Luxembourg",
+        "country": "Luxembourg"
+      }
+    }
+  ]
+}
+```
+
+</details>
 
 The initial order response has `state: "acknowledged"`. Copy its top-level `id` to
 `ORDER_ID`; acknowledgment means receipt, not completion of provisioning.
@@ -1046,8 +1446,9 @@ with a new reference or quote without first confirming its outcome with Cegecom.
 
 ## Carrier Ethernet integration
 
-Connect-Ethernet uses the Billie Operator UNI and Access E-Line configurations.
-The custom Internet configurations are `BROADBAND` and `DIA`.
+Connect-Ethernet uses the Billie Operator UNI and Access E-Line configurations; the
+fields we act on are listed under
+[The MEF specification and optional fields](#the-mef-specification-and-optional-fields).
 
 An Access E-Line is quoted with the Operator UNI it terminates on. The POQ may ask
 in specification mode; use Cegecom's agreed specification identifiers and handover
@@ -1056,7 +1457,7 @@ The following 100 Mbps symmetric POQ is a complete request template. Replace
 `ADDRESS_ID` and `ENNI_ID`; the VLAN values and physical link are examples
 and must match the service agreed with Cegecom. The ENNI S-VLAN (`100` below) must
 be free on your ENNI; see
-[S-VLANs on the ENNI](#endpoints).
+[S-VLANs on the ENNI](#s-vlans-on-the-enni).
 
 ```json
 {
@@ -1493,7 +1894,8 @@ Every other status is a single object.
 | Status | Code | When |
 |---|---|---|
 | **400** | `invalidBody` | the body is missing, is not valid JSON, or is not a JSON object |
-| **403** | `accessDenied` | missing or unknown API key |
+| **403** | — | missing or unknown API key: the gateway answers `{"message": "Forbidden"}`, not an error entry |
+| **403** | `accessDenied` | the key is known but not yet set up for an account; contact Cegecom |
 | **404** | `notFound` | `GET /{id}` — no such resource of yours |
 | **422** | `missingProperty` | a required property is absent |
 | **422** | `invalidValue` | a property has a value we cannot accept |
@@ -1516,19 +1918,22 @@ An empty listing is `200 []`, not a 404: the collection exists and is empty.
 
 The catalogue decides what is sold, and it is keyed on `(offering, term)`:
 
-| Offering | Product | Terms |
+| Offering | Product | `@type` |
 |---|---|---|
-| `ONLINE-BUSINESS-*` | Broadband | 12 months |
-| `ONLINE-CORPORATE-*` | DIA | 12 or 36 months |
-| `CONNECT-ETHERNET-*` | Access E-Line | 12 or 36 months |
-| `CONNECT-ETHERNET-UNI` | Operator UNI port | supplied with the connection, not charged |
+| `ONLINE-BUSINESS-*` | Online-Business | `BROADBAND` |
+| `ONLINE-CORPORATE-*` | Online-Corporate | `DIA` |
+| `CONNECT-ETHERNET-*` | Connect-Ethernet, as an Access E-Line | the Access E-Line URN |
+| `CONNECT-ETHERNET-UNI` | Operator UNI port, supplied with the connection and not charged | the Operator UNI URN |
+
+An offering is found only under its own product: an `ONLINE-BUSINESS-*` id on a `DIA`
+item is `422 referenceNotFound`.
 
 The number in the name is the rate in Mbps, and the bandwidth you state must match it.
 State it with `irUnits` in MEF's spelling, upper case: `MBPS` (also `BPS`, `KBPS`,
 `GBPS`, `TBPS`). Any other spelling, `mbps` included, is `422 invalidValue`.
 `ONLINE-BUSINESS-1000/500` is asymmetric — 1000 down, 500 up; the others are symmetric.
-Available contract terms may change. Confirm the current terms with Cegecom Sales; 
-the API validates requests against the current catalogue
+The contract terms each offering can be quoted for are listed by
+[`GET /productOffering`](#product-catalogue); they can change without an API release.
 
 Asking for a term an offering does not have is `422 referenceNotFound`, and the message
 names the terms it does have.
@@ -1596,6 +2001,20 @@ production. It is dated with the day it reaches production.
 to you. Above all: **address ids issued before 13 November 2026 no longer work.**
 Validate each saved address again and store the id returned.
 
+### 30 November 2026 - Breaking
+
+| Change | Before | Now |
+|---|---|---|
+| An Online-Business offering id on a `DIA` item, or an Online-Corporate one on a `BROADBAND` item | `422 invalidValue`, saying the id states the wrong number of rates | `422 referenceNotFound` on `productOffering.id`: the offering is not found as a product of that `@type` |
+| An offering id we do not sell, sent with bandwidth envelopes that disagree with it | `422 invalidValue` (bandwidth mismatch) | `422 referenceNotFound` on `productOffering.id`; the envelopes are checked once the offering is found |
+
+### 24 November 2026 - Breaking
+
+| Change | Before | Now |
+|---|---|---|
+| `irUnits` not in MEF's upper-case spelling (`mbps`, `Mbps`, ...) | accepted; a quote or order then had to repeat the POQ's exact spelling | `422 invalidValue` on that `irUnits`: send `MBPS` (or `BPS`, `KBPS`, `GBPS`, `TBPS`) |
+| `irUnits` on an Internet product's `ipUni` envelopes | not read: `irValue` was taken as Mbps whatever the unit | read: `1 GBPS` matches a 1000 Mbps offering, `1000 KBPS` does not |
+
 ### 20 November 2026 - Breaking
 
 | Change | Before | Now |
@@ -1606,19 +2025,6 @@ Validate each saved address again and store the id returned.
 | A quote naming a POQ item past its `guaranteedUntilDate` | accepted | `422 invalidValue`: qualify again |
 | `buyerRequestedQuoteLevel: budgetary` | answered as a firm, orderable quote | `quoteLevel: budgetary`, `state: answered`; not orderable |
 | `quoteLevel` of a firm quote | always `firmSubjectToFeasibilityCheck` | per item from its POQ item: `firm` for green, `firmSubjectToFeasibilityCheck` for yellow; the quote takes the lowest |
-| `irUnits` not in MEF's upper-case spelling (`mbps`, `Mbps`, ...) | accepted; a quote or order then had to repeat the POQ's exact spelling | `422 invalidValue` on that `irUnits`: send `MBPS` (or `BPS`, `KBPS`, `GBPS`, `TBPS`) |
-| `irUnits` on an Internet product's `ipUni` envelopes | not read: `irValue` was taken as Mbps whatever the unit | read: `1 GBPS` matches a 1000 Mbps offering, `1000 KBPS` does not |
-
-### 20 November 2026 - Additive
-
-| Change | Before | Now |
-|---|---|---|
-| A budgetary quote without a POQ | not available (every quote was firm) | `buyerRequestedQuoteLevel: budgetary` needs no `productOfferingQualificationItem` |
-
-### 20 November 2026 - Breaking
-
-| Change | Before | Now |
-|---|---|---|
 | `validationResult` when nothing matches | `noMatchingAddresses`, or `ambiguousAddresses` when alternatives were returned | Billie's values: `fail`, or `partial` when alternatives are returned |
 | `bestMatchGeographicAddress` | your spelling of the address, with our id | our record of the building (e.g. `RUE DE L'ETANG`, `CONTERN`), with `id` and `href` |
 | House number in a returned address | `streetNr` as one string (`12A`) | split into MEF's fields: `streetNr` `12`, `streetNrSuffix` `A`; a range `20-22` as `streetNr` and `streetNrLast` |
@@ -1629,23 +2035,19 @@ Validate each saved address again and store the id returned.
 | `"@type": "FormattedAddress"`, or a `MEFGeographicPoint` or `GeographicAddressLabel` without `associatedGeographicAddress` | `422 missingProperty` on `streetName` | `422 invalidValue` on `@type` |
 | A submitted address with a `geographicSubAddress` (floor, flat) | ignored: the building was the best match | matched against the building's units: the unit as best match, or `partial` with the building and its units |
 | A malformed `geographicSubAddress` (not an object, or `subUnit` not a list of objects) | ignored | `422 invalidValue` |
+| An ENNI S-VLAN in a POQ answer | held for you, and refused to any later POQ, including your own | not held; each POQ is checked against the S-VLANs in use when you ask |
+| An Access E-Line POQ that names no ENNI S-VLAN (`ovcEndPointMapFormE` absent or empty) | we chose a free one and returned it in `enniEp` | refused with `422 missingProperty` |
+| `409 conflict` on POQ | returned when another request took the same S-VLAN at the same moment | no longer returned |
 
 ### 20 November 2026 - Additive
 
 | Change | Before | Now |
 |---|---|---|
+| A budgetary quote without a POQ | not available (every quote was firm) | `buyerRequestedQuoteLevel: budgetary` needs no `productOfferingQualificationItem` |
 | Retrieve an address by id | not served | [`GET /geographicAddress/{id}`](#retrieve-an-address) |
 | `streetNrSuffix` and `streetNrLast` in a submitted address | ignored: `"streetNr": "12", "streetNrSuffix": "A"` was looked up as `12` | read: it is `12A` |
 | A postcode with its country prefix (`L-1624`) | no match | matched as `1624` |
 | Units (flats, offices, shops, technical rooms) | not available | returned by address validation with their own id, and accepted as the `place` of a POQ, Quote and Order and by `GET /geographicAddress/{id}` - see [Address validation](#address-validation) |
-
-### 20 November 2026 - Breaking
-
-| Change | Before | Now |
-|---|---|---|
-| An ENNI S-VLAN in a POQ answer | held for you, and refused to any later POQ, including your own | not held; each POQ is checked against the S-VLANs in use when you ask |
-| An Access E-Line POQ that names no ENNI S-VLAN (`ovcEndPointMapFormE` absent or empty) | we chose a free one and returned it in `enniEp` | refused with `422 missingProperty` |
-| `409 conflict` on POQ | returned when another request took the same S-VLAN at the same moment | no longer returned |
 
 ### 19 November 2026 - Additive
 
@@ -1661,7 +2063,7 @@ Validate each saved address again and store the id returned.
 | Address validation of a street written with an apostrophe or a hyphen (e.g. `Rue de l'Etang`) | often `noMatchingAddresses` | found |
 | How a submitted street and city are compared | as normalised text | case, accents, apostrophe style, spaces and hyphens are ignored; a spelling that fits two different streets is answered `noMatchingAddresses` |
 | House number letters (`4a`, `4A`) | compared with their case | compared without case |
-| A POQ at one of Cegecom's datacenters | answered from the supplier's data | `green`, reason `On-Net`, 40 business days |
+| A POQ at one of Cegecom's datacenters | answered from the network data | `green`, reason `On-Net`, 40 business days |
 
 <a id="changes-13-november-2026"></a>
 
