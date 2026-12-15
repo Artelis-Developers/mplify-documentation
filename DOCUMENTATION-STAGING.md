@@ -9,16 +9,12 @@
 Serviceability, quoting and ordering for Carrier Ethernet and internet access, to the
 **MEF LSO Sonata Billie** release.
 
-This is the reference for buyers integrating with us. **Reviewed against the current
-implementation on 30 November 2026.** Examples use illustrative values and are
-checked with the request validators; they are not promises of serviceability or price.
-The Broadband and Carrier Ethernet worked flows, retrieval, `externalId` filters and
-quote decline were also run against the staging API on **26 and 30 November 2026**,
-and the example responses are from those runs.
-Carrier Ethernet was tested with an authorised test ENNI; use your own assigned
-handover reference when integrating.
+This is the reference for buyers integrating with us. In every example, a value in
+angle brackets, such as `<ADDRESS_ID>`, is a **placeholder**: replace it, brackets
+included, with your own value. See [About this document](#about-this-document) for
+how the examples were checked.
 
-**Latest change:** 30 November 2026 (Breaking), an offering id of the other internet product is refused as not found for the item's `@type` - see [Changelog](#changelog).
+**Latest change:** 30 November 2026 (Breaking), an Online-Business offering id on a `DIA` item, or an Online-Corporate one on a `BROADBAND` item, is now refused with `422 referenceNotFound` - see [Changelog](#changelog).
 
 Cegecom supplies your environment URL, credentials and handover references; the
 offerings you can quote are listed by [`GET /productOffering`](#product-catalogue).
@@ -45,11 +41,15 @@ Confirm availability in your assigned environment before going live.
   - [Product catalogue](#product-catalogue)
 - [Worked integration example](#worked-integration-example)
 - [Retrieval and filtering](#retrieval-and-filtering)
+  - [Recovering after a timeout](#recovering-after-a-timeout)
 - [Carrier Ethernet integration](#carrier-ethernet-integration)
+  - [Carrier Ethernet quote](#carrier-ethernet-quote)
+  - [Carrier Ethernet order](#carrier-ethernet-order)
 - [Errors](#errors)
 - [Products and terms](#products-and-terms)
 - [Where we are narrower than MEF](#where-we-are-narrower-than-mef)
 - [Not yet implemented](#not-yet-implemented)
+- [About this document](#about-this-document)
 - [Changelog](#changelog)
 
 ---
@@ -152,7 +152,7 @@ records; omit it and you get our id only.
 
 - `product.id` — it identifies an **in-service** product, so it has nothing to name on
   a create. This is not the item's own `id`, which *is* required. See
-  [the five ids](#the-five-ids).
+  [the six ids](#the-six-ids).
 - anything under [Not yet implemented](#not-yet-implemented) — we refuse rather than
   accept and ignore.
 
@@ -171,10 +171,29 @@ what we refuse, what our values mean, and the two configurations MEF does not de
 
 **Optional fields are accepted, kept and compared.** A field the schema allows and this
 document does not mention is accepted, stored with your request and returned on the
-answer, but we do not act on it. It still matters later: a quote item must describe the
-same product as its POQ item, and an order item the same as its quote item, optional
-fields included, in presence and value. Send the same `product` through the flow; for
-Carrier Ethernet only the URN suffix of `@type` changes (`:poq`, `:quote`, `:order`).
+answer, but we do not act on it. It still matters later, because of the next rule.
+
+<a id="the-same-product-through-the-flow"></a>
+
+**The same product through the flow.** A quote item must describe the same product as
+the POQ item it names, and an order item the same as its quote item and that POQ item:
+the offering, the location, the existing-product relationships (such as the ENNI) and
+the whole `productConfiguration`. Every configuration field is compared, optional ones
+included, in presence and value: both bandwidths and their units, the IPv4 prefixes,
+anything else you sent. Nothing is inherited: a field sent on the POQ and left out of
+the quote is a mismatch, and a quote reference alone does not describe the product.
+Only two differences are allowed: for Carrier Ethernet the URN suffix of `@type`
+(`:poq`, `:quote`, `:order`), and for the internet products an omitted WAN prefix,
+which is the same as `"/30"`. A contract term stated on an order must also agree with
+the quote. A mismatch is refused with `422 invalidValue`, with a `propertyPath` naming
+the field.
+
+The comparison is with our **answer**, not with your earlier request: a quote item is
+compared with the POQ item as the POQ response returned it, and an order item with the
+quote item as the quote response returned it. This matters when a POQ item named a
+`productSpecification` instead of an offering: the POQ response names the offering we
+chose in `productOffering.id`, and the quote and order must name that offering.
+`productSpecification` itself is not compared.
 
 **What we act on in a Carrier Ethernet configuration:**
 
@@ -240,10 +259,11 @@ and can change without an API update. For example, inside `productConfiguration`
 }
 ```
 
-Keep both selections consistent through POQ, Quote and Order. Omission and an
-explicit `"/30"` are equivalent for WAN only. LAN must agree in presence and value.
-Values must use IPv4 prefix notation from `/0` to
-`/32`. Malformed values, including `null`, and use on Ethernet products return
+Keep both selections the same through POQ, Quote and Order
+([the same product through the flow](#the-same-product-through-the-flow)): omission
+and an explicit `"/30"` are equivalent for WAN only. Values must use IPv4 prefix
+notation from `/0` to `/32`. Malformed values, including `null`, and use on Ethernet
+products return
 `422 invalidValue`. A valid prefix absent from the catalogue returns
 `422 referenceNotFound` during POQ or Quote. These errors identify the field with
 `propertyPath`. Order checks the agreed configuration and uses the quoted price.
@@ -252,7 +272,9 @@ The charges for the selected prefixes, including the default WAN `/30`, are incl
 in the item's price: a quote returns one recurring and one installation charge per
 priced item. Prices are those agreed for your account.
 
-### The five ids
+<a id="the-five-ids"></a>
+
+### The six ids
 
 Easy to conflate, and only one of them is forbidden on an `add`:
 
@@ -496,9 +518,8 @@ past that date is refused with `422 invalidValue` on
 UNI's. An item with neither is refused with `422 missingProperty` on
 `/quoteItem/{n}/product/place`.
 
-The submitted product must match the linked POQ item's product, including its
-configuration, offering, location and existing-product relationships. A mismatch
-returns `422 invalidValue` with a `propertyPath` identifying the field.
+Each item must describe the product its POQ item qualified: see
+[the same product through the flow](#the-same-product-through-the-flow).
 
 The answer carries, per item, a `quoteItemPrice` (non-recurring and recurring),
 `quoteItemTerm`, and an installation interval of 40 working days, the same interval
@@ -601,13 +622,9 @@ other is refused with `422 invalidValue`.
 Seller. It is triggered by a Product Order."* The order and the acceptance are written
 together; neither can happen without the other.
 
-The order must describe the same product its quote priced, including the full
-`productConfiguration`, offering, location and existing-product relationships.
-Optional configuration fields must agree in presence and value; values are not
-inherited. The same product is also checked against the linked POQ item.
-A disagreement returns `422 invalidValue` with a `propertyPath` identifying the
-field. Endpoint-specific configuration URNs are compared as the same product type.
-A stated contract term must also agree with the quote.
+Each item must describe the product its quote item priced, which is also checked
+against that item's POQ item: see
+[the same product through the flow](#the-same-product-through-the-flow).
 
 Only a quote in `approved.orderable`, and still inside its `validFor` window, may be
 ordered. Placing the Order moves it to
@@ -704,17 +721,38 @@ Confirm the offering and term with Cegecom; an example does not establish that a
 product is available at your address. Requests and responses are illustrative: the
 responses were captured on staging, with ids, S-VLANs and amounts replaced.
 
-Replace `ADDRESS_ID`, `POQ_ID`, `QUOTE_ID` and `ORDER_ID` with values returned in
-your own flow. They are placeholders, not ids to send unchanged. Treat returned ids
-as opaque strings and send them back exactly as received.
-Use a new `externalId` for each new resource within its resource type.
+**Placeholders are in angle brackets.** Replace each one, brackets included, with the
+value from your own flow before you send the request; none of them is a value to
+send as written:
 
-For GET commands, also assign the returned resource ids to shell variables, for example
-`POQ_ID="<returned POQ id>"`, `QUOTE_ID="<returned quote id>"` and
-`ORDER_ID="<returned order id>"`. These variables do not substitute values inside
-the JSON files; replace the placeholders in each file before sending it.
+| Placeholder | Replace with |
+|---|---|
+| `<host>`, `<stage>` | your environment's host and stage |
+| `<ADDRESS_ID>` | `bestMatchGeographicAddress.id` from step 1 |
+| `<POQ_ID>` | the top-level `id` of the POQ response in step 2 |
+| `<QUOTE_ID>` | the top-level `id` of the quote response in step 3 |
+| `<ORDER_ID>` | the top-level `id` of the order response in step 4 |
 
-The shell commands below use Bash and `curl`. Set your assigned URL and API key:
+For example, `"id": "<ADDRESS_ID>"` becomes `"id": "696001016240100010"`. Treat
+returned ids as opaque strings and send them back exactly as received. In the example
+responses, these placeholders stand where your own ids will appear.
+
+The other values are either examples you may change, such as the address, the contact
+details (use your own), the item ids and the `externalId`, or fixed values to send as
+shown, such as `@type` and `action`: see
+[About this document](#about-this-document) for the full list. An `externalId`
+must be new for each POQ, quote or order you create, so change it before repeating a
+step.
+
+**Item ids are yours.** The examples name each step's item after its step
+(`poq-item-1`, `quote-item-1`, `order-item-1`) to show which item a reference points
+at. You may choose any ids, as long as each reference repeats the id of the item it
+names.
+
+The shell commands below use Bash and `curl`. `$POQ_ID`, `$QUOTE_ID` and `$ORDER_ID`
+in them are shell variables: set them to the returned ids, for example
+`POQ_ID="<the returned POQ id>"`. They are not substituted into the JSON files;
+replace the placeholders in each file yourself. Set your assigned URL and API key:
 
 ```bash
 BASE="https://<host>/<stage>/billie"
@@ -747,7 +785,7 @@ curl -sS -X POST "$BASE/geographicAddressValidation" \
 ```
 
 For `validationResult: "success"`, copy `bestMatchGeographicAddress.id` to
-`ADDRESS_ID`. The response:
+`<ADDRESS_ID>`. The response:
 
 ```json
 {
@@ -763,8 +801,8 @@ For `validationResult: "success"`, copy `bestMatchGeographicAddress.id` to
   },
   "bestMatchGeographicAddress": {
     "@type": "FieldedAddress",
-    "id": "ADDRESS_ID",
-    "href": "https://<host>/<stage>/billie/geographicAddress/ADDRESS_ID",
+    "id": "<ADDRESS_ID>",
+    "href": "https://<host>/<stage>/billie/geographicAddress/<ADDRESS_ID>",
     "streetName": "RUE DE GIBRALTAR",
     "streetNr": "18",
     "postcode": "1624",
@@ -795,13 +833,13 @@ apartment to `submittedGeographicAddress`:
 ```
 
 A `success` then names the unit, e.g. `696001023500100002#0000011`. Use that id as
-`ADDRESS_ID` in every step below, exactly as a building id. A `partial` lists the
+`<ADDRESS_ID>` in every step below, exactly as a building id. A `partial` lists the
 building and its units on that floor: choose one. See
 [Floors, flats and rooms](#address-validation) for how units are matched.
 
 ### 2. Qualify the product
 
-Save this as `poq-request.json`, substituting the returned address id:
+Save this as `poq-request.json`, replacing `<ADDRESS_ID>`:
 
 ```json
 {
@@ -818,7 +856,7 @@ Save this as `poq-request.json`, substituting the returned address id:
   ],
   "productOfferingQualificationItem": [
     {
-      "id": "BROADBAND",
+      "id": "poq-item-1",
       "action": "add",
       "product": {
         "productOffering": {
@@ -844,7 +882,7 @@ Save this as `poq-request.json`, substituting the returned address id:
         "place": [
           {
             "role": "INSTALL_LOCATION",
-            "id": "ADDRESS_ID",
+            "id": "<ADDRESS_ID>",
             "@type": "GeographicAddressRef"
           }
         ]
@@ -860,7 +898,8 @@ curl -sS -X POST "$BASE/productOfferingQualification" \
   --data-binary @poq-request.json
 ```
 
-Copy the top-level response `id` to `POQ_ID` and retain item id `BROADBAND`.
+Use the top-level response `id` as `<POQ_ID>`, and keep the item id `poq-item-1`: the
+quote names both.
 Check the item's `serviceabilityConfidence`, `subjectToFeasibilityCheck` and
 `installationInterval`. Read both `amount` and `units`; do not assume the interval
 is always expressed in days. A completed POQ (`done.ready`) means the assessment
@@ -907,7 +946,7 @@ how long a quote may rely on this answer.
   "provideAlternative": false,
   "productOfferingQualificationItem": [
     {
-      "id": "BROADBAND",
+      "id": "poq-item-1",
       "action": "add",
       "state": "done.ready",
       "serviceabilityConfidence": "green",
@@ -945,7 +984,7 @@ how long a quote may rely on this answer.
         "place": [
           {
             "role": "INSTALL_LOCATION",
-            "id": "ADDRESS_ID",
+            "id": "<ADDRESS_ID>",
             "@type": "GeographicAddressRef"
           }
         ]
@@ -968,8 +1007,8 @@ how long a quote may rely on this answer.
       "state": "done.ready"
     }
   ],
-  "href": "https://<host>/<stage>/billie/productOfferingQualification/POQ_ID",
-  "id": "POQ_ID",
+  "href": "https://<host>/<stage>/billie/productOfferingQualification/<POQ_ID>",
+  "id": "<POQ_ID>",
   "state": "done.ready"
 }
 ```
@@ -978,7 +1017,7 @@ how long a quote may rely on this answer.
 
 ### 3. Request a quote
 
-Save this as `quote-request.json`, substituting `ADDRESS_ID` and `POQ_ID`:
+Save this as `quote-request.json`, replacing `<ADDRESS_ID>` and `<POQ_ID>`:
 
 ```json
 {
@@ -996,7 +1035,7 @@ Save this as `quote-request.json`, substituting `ADDRESS_ID` and `POQ_ID`:
   "quoteItem": [
     {
       "action": "add",
-      "id": "item-1",
+      "id": "quote-item-1",
       "requestedQuoteItemTerm": {
         "duration": {
           "amount": 12,
@@ -1007,7 +1046,7 @@ Save this as `quote-request.json`, substituting `ADDRESS_ID` and `POQ_ID`:
         "place": [
           {
             "role": "INSTALL_LOCATION",
-            "id": "ADDRESS_ID",
+            "id": "<ADDRESS_ID>",
             "@type": "GeographicAddressRef"
           }
         ],
@@ -1033,8 +1072,8 @@ Save this as `quote-request.json`, substituting `ADDRESS_ID` and `POQ_ID`:
         }
       },
       "productOfferingQualificationItem": {
-        "id": "BROADBAND",
-        "productOfferingQualificationId": "POQ_ID"
+        "id": "poq-item-1",
+        "productOfferingQualificationId": "<POQ_ID>"
       }
     }
   ]
@@ -1047,9 +1086,9 @@ curl -sS -X POST "$BASE/quote" \
   --data-binary @quote-request.json
 ```
 
-The POQ item id (`BROADBAND`) and quote item id (`item-1`) identify different
-items. The POQ reference needs both `productOfferingQualificationId` and `id`.
-Copy the quote's top-level `id` to `QUOTE_ID`; retain its item id `item-1`.
+The POQ reference needs both halves: `productOfferingQualificationId` (`<POQ_ID>`)
+and the POQ item's `id` (`poq-item-1`). Use the quote's top-level `id` as
+`<QUOTE_ID>`, and keep its item id `quote-item-1`: the order names both.
 Review the returned prices, currency, term, quote level, installation interval and
 validity window. Use the returned figures; no fixed price is implied by this example.
 
@@ -1062,8 +1101,8 @@ the POQ item was green.
 
 ```json
 {
-  "id": "QUOTE_ID",
-  "href": "https://<host>/<stage>/billie/quote/QUOTE_ID",
+  "id": "<QUOTE_ID>",
+  "href": "https://<host>/<stage>/billie/quote/<QUOTE_ID>",
   "state": "approved.orderable",
   "quoteLevel": "firm",
   "externalId": "buyer-demo-quote-001",
@@ -1104,7 +1143,7 @@ the POQ item was green.
   "note": [],
   "quoteItem": [
     {
-      "id": "item-1",
+      "id": "quote-item-1",
       "action": "add",
       "state": "approved.orderable",
       "subjectToFeasibilityCheck": false,
@@ -1116,7 +1155,7 @@ the POQ item was green.
         "place": [
           {
             "role": "INSTALL_LOCATION",
-            "id": "ADDRESS_ID",
+            "id": "<ADDRESS_ID>",
             "@type": "GeographicAddressRef"
           }
         ],
@@ -1191,8 +1230,8 @@ the POQ item was green.
       "quoteItemRelationship": [],
       "terminationError": [],
       "productOfferingQualificationItem": {
-        "id": "BROADBAND",
-        "productOfferingQualificationId": "POQ_ID"
+        "id": "poq-item-1",
+        "productOfferingQualificationId": "<POQ_ID>"
       }
     }
   ],
@@ -1213,7 +1252,7 @@ the POQ item was green.
 **This step places an order and accepts its quote.** Run it only when you intend
 to order, using the agreed integration environment for testing.
 
-Save this as `order-request.json`, substituting `QUOTE_ID`:
+Save this as `order-request.json`, replacing `<ADDRESS_ID>` and `<QUOTE_ID>`:
 
 ```json
 {
@@ -1228,13 +1267,13 @@ Save this as `order-request.json`, substituting `QUOTE_ID`:
   ],
   "productOrderItem": [
     {
-      "id": "item-1",
+      "id": "order-item-1",
       "action": "add",
       "product": {
         "place": [
           {
             "role": "INSTALL_LOCATION",
-            "id": "ADDRESS_ID",
+            "id": "<ADDRESS_ID>",
             "@type": "GeographicAddressRef"
           }
         ],
@@ -1260,8 +1299,8 @@ Save this as `order-request.json`, substituting `QUOTE_ID`:
         }
       },
       "quoteItem": {
-        "id": "item-1",
-        "quoteId": "QUOTE_ID"
+        "id": "quote-item-1",
+        "quoteId": "<QUOTE_ID>"
       }
     }
   ]
@@ -1274,31 +1313,28 @@ curl -sS -X POST "$BASE/productOrder" \
   --data-binary @order-request.json
 ```
 
-Send the same product offering, configuration, location and product relationships
-as the referenced quote item. Every configuration attribute is compared, including
-both bandwidth values and their individual units. Optional fields must match in
-presence and value; values are not inherited from the quote. A quote reference alone
-is insufficient. A stated contract term must also agree with the quote.
+The `product` is the quote item's, repeated in full: a quote reference alone is not
+enough. See [the same product through the flow](#the-same-product-through-the-flow).
 
 <details>
 <summary>Example response (<code>201 Created</code>)</summary>
 
 ```json
 {
-  "id": "ORDER_ID",
-  "href": "https://<host>/<stage>/billie/productOrder/ORDER_ID",
+  "id": "<ORDER_ID>",
+  "href": "https://<host>/<stage>/billie/productOrder/<ORDER_ID>",
   "externalId": "buyer-demo-order-001",
   "state": "acknowledged",
   "orderDate": "2026-11-30T13:07:36.007931+00:00",
   "productOrderItem": [
     {
-      "id": "item-1",
+      "id": "order-item-1",
       "action": "add",
       "product": {
         "place": [
           {
             "role": "INSTALL_LOCATION",
-            "id": "ADDRESS_ID",
+            "id": "<ADDRESS_ID>",
             "@type": "GeographicAddressRef"
           }
         ],
@@ -1325,8 +1361,8 @@ is insufficient. A stated contract term must also agree with the quote.
         }
       },
       "quoteItem": {
-        "id": "item-1",
-        "quoteId": "QUOTE_ID"
+        "id": "quote-item-1",
+        "quoteId": "<QUOTE_ID>"
       },
       "state": "acknowledged"
     }
@@ -1370,7 +1406,7 @@ is insufficient. A stated contract term must also agree with the quote.
 </details>
 
 The initial order response has `state: "acknowledged"`. Copy its top-level `id` to
-`ORDER_ID`; acknowledgment means receipt, not completion of provisioning.
+`<ORDER_ID>`; acknowledgment means receipt, not completion of provisioning.
 The referenced quote moves to `accepted`. Retrieve the order to follow delivery:
 
 ```bash
@@ -1386,7 +1422,7 @@ responses as completed orders. A buyer cannot set order state through this API.
 For an orderable quote that you have not ordered, save this as `decline-request.json`:
 
 ```json
-{ "quoteId": "QUOTE_ID", "reason": "Alternative offer selected" }
+{ "quoteId": "<QUOTE_ID>", "reason": "Alternative offer selected" }
 ```
 
 ```bash
@@ -1427,11 +1463,11 @@ for the full resource. No match returns `200 []`. An illustrative order listing 
 ```json
 [
   {
-    "id": "ORDER_ID",
+    "id": "<ORDER_ID>",
     "externalId": "buyer-demo-order-001",
     "state": "acknowledged",
     "orderDate": "2026-10-12T10:00:00Z",
-    "href": "https://<host>/<stage>/billie/productOrder/ORDER_ID"
+    "href": "https://<host>/<stage>/billie/productOrder/<ORDER_ID>"
   }
 ]
 ```
@@ -1466,11 +1502,22 @@ Connect-Ethernet uses the Billie Operator UNI and Access E-Line configurations; 
 fields we act on are listed under
 [The MEF specification and optional fields](#the-mef-specification-and-optional-fields).
 
+The examples follow the [worked integration example](#worked-integration-example)'s
+convention: replace every value in angle brackets, brackets included. Besides
+`<ADDRESS_ID>`, this flow uses:
+
+| Placeholder | Replace with |
+|---|---|
+| `<ENNI_ID>` | your handover reference, exactly as Cegecom supplied it |
+| `<CE_POQ_ID>` | the top-level `id` of the POQ response below |
+| `<CE_QUOTE_ID>` | the top-level `id` of the quote response |
+| `<CE_ORDER_ID>` | the top-level `id` of the order response |
+
 An Access E-Line is quoted with the Operator UNI it terminates on. The POQ may ask
 in specification mode; use Cegecom's agreed specification identifiers and handover
 reference. The current names used by this API are `UNISpec` and `ELineSpec`.
 The following 100 Mbps symmetric POQ is a complete request template. Replace
-`ADDRESS_ID` and `ENNI_ID`; the VLAN values and physical link are examples
+`<ADDRESS_ID>` and `<ENNI_ID>`; the VLAN values and physical link are examples
 and must match the service agreed with Cegecom. The ENNI S-VLAN (`100` below) must
 be free on your ENNI; see
 [S-VLANs on the ENNI](#s-vlans-on-the-enni).
@@ -1496,13 +1543,13 @@ be free on your ENNI; see
         "place": [
           {
             "@type": "GeographicSiteRef",
-            "id": "ADDRESS_ID",
+            "id": "<ADDRESS_ID>",
             "role": "INSTALL_LOCATION"
           }
         ]
       },
       "action": "add",
-      "id": "1"
+      "id": "poq-uni"
     },
     {
       "product": {
@@ -1558,18 +1605,18 @@ be free on your ENNI; see
         "productRelationship": [
           {
             "relationshipType": "ENNI_REFERENCE",
-            "id": "ENNI_ID"
+            "id": "<ENNI_ID>"
           }
         ]
       },
       "qualificationItemRelationship": [
         {
           "relationshipType": "UNI_REFERENCE",
-          "id": "1"
+          "id": "poq-uni"
         }
       ],
       "action": "add",
-      "id": "2"
+      "id": "poq-eline"
     }
   ],
   "externalId": "buyer-demo-ce-poq-001",
@@ -1586,12 +1633,12 @@ be free on your ENNI; see
 }
 ```
 
-`qualificationItemRelationship` on item `2` points to item `1`, letting the E-Line
-use the UNI's installation location. `productRelationship` names the existing ENNI,
-not another request item. The ENNI must be authorised for the API key used for the
-request; ask your Cegecom contact to associate the handover with your credentials.
-You do not supply an ownership field in the payload. An unknown or unauthorised ENNI
-returns `422 referenceNotFound`.
+`qualificationItemRelationship` on item `poq-eline` points to item `poq-uni`, letting
+the E-Line use the UNI's installation location. `productRelationship` names the
+existing ENNI, not another request item. The ENNI must be authorised for the API key
+used for the request; ask your Cegecom contact to associate the handover with your
+credentials. You do not supply an ownership field in the payload. An unknown or
+unauthorised ENNI returns `422 referenceNotFound`.
 
 Save the POQ template as `ce-poq-request.json` and submit it:
 
@@ -1601,8 +1648,7 @@ curl -sS -X POST "$BASE/productOfferingQualification" \
   --data-binary @ce-poq-request.json
 ```
 
-Keep both item results and the top-level POQ `id` as `CE_POQ_ID`. Replace
-`ENNI_ID` with the reference supplied by Cegecom, preserving its exact value.
+Keep both item results and use the top-level POQ `id` as `<CE_POQ_ID>`.
 Where Cegecom supplies a composite reference, use the complete `<buyer-ref>#<seller-ref>`
 value. Do not confuse the ENNI reference with your API key or a request item id.
 
@@ -1645,7 +1691,7 @@ Those are the ids the quote must name.
   "provideAlternative": false,
   "productOfferingQualificationItem": [
     {
-      "id": "1",
+      "id": "poq-uni",
       "action": "add",
       "state": "done.ready",
       "serviceabilityConfidence": "green",
@@ -1675,7 +1721,7 @@ Those are the ids the quote must name.
         "place": [
           {
             "@type": "GeographicSiteRef",
-            "id": "ADDRESS_ID",
+            "id": "<ADDRESS_ID>",
             "role": "INSTALL_LOCATION"
           }
         ],
@@ -1692,7 +1738,7 @@ Those are the ids the quote must name.
       "guaranteedUntilDate": "2027-11-26T14:56:29.708307Z"
     },
     {
-      "id": "2",
+      "id": "poq-eline",
       "action": "add",
       "state": "done.ready",
       "serviceabilityConfidence": "green",
@@ -1758,7 +1804,7 @@ Those are the ids the quote must name.
         "productRelationship": [
           {
             "relationshipType": "ENNI_REFERENCE",
-            "id": "ENNI_ID"
+            "id": "<ENNI_ID>"
           }
         ],
         "productOffering": {
@@ -1774,7 +1820,7 @@ Those are the ids the quote must name.
       "qualificationItemRelationship": [
         {
           "relationshipType": "UNI_REFERENCE",
-          "id": "1"
+          "id": "poq-uni"
         }
       ],
       "guaranteedUntilDate": "2027-11-26T14:56:30.108501Z"
@@ -1789,8 +1835,8 @@ Those are the ids the quote must name.
       "state": "done.ready"
     }
   ],
-  "href": "https://<host>/<stage>/billie/productOfferingQualification/CE_POQ_ID",
-  "id": "CE_POQ_ID",
+  "href": "https://<host>/<stage>/billie/productOfferingQualification/<CE_POQ_ID>",
+  "id": "<CE_POQ_ID>",
   "state": "done.ready"
 }
 ```
@@ -1799,8 +1845,8 @@ Those are the ids the quote must name.
 
 ### Carrier Ethernet quote
 
-Save this as `ce-quote-request.json`. Substitute `ADDRESS_ID`, `ENNI_ID` and
-`CE_POQ_ID`. Take the actual offering ids from the POQ response; this template shows
+Save this as `ce-quote-request.json`, replacing `<ADDRESS_ID>`, `<ENNI_ID>` and
+`<CE_POQ_ID>`. Take the actual offering ids from the POQ response; this template shows
 the 100 Mbps offering. Configuration URNs now end in `:quote`, and the item
 relationship is `quoteItemRelationship`.
 
@@ -1825,7 +1871,7 @@ relationship is `quoteItemRelationship`.
         "place": [
           {
             "@type": "GeographicSiteRef",
-            "id": "ADDRESS_ID",
+            "id": "<ADDRESS_ID>",
             "role": "INSTALL_LOCATION"
           }
         ],
@@ -1834,10 +1880,10 @@ relationship is `quoteItemRelationship`.
         }
       },
       "action": "add",
-      "id": "1",
+      "id": "quote-uni",
       "productOfferingQualificationItem": {
-        "productOfferingQualificationId": "CE_POQ_ID",
-        "id": "1"
+        "productOfferingQualificationId": "<CE_POQ_ID>",
+        "id": "poq-uni"
       },
       "requestedQuoteItemTerm": {
         "duration": {
@@ -1897,7 +1943,7 @@ relationship is `quoteItemRelationship`.
         "productRelationship": [
           {
             "relationshipType": "ENNI_REFERENCE",
-            "id": "ENNI_ID"
+            "id": "<ENNI_ID>"
           }
         ],
         "productOffering": {
@@ -1905,16 +1951,16 @@ relationship is `quoteItemRelationship`.
         }
       },
       "action": "add",
-      "id": "2",
+      "id": "quote-eline",
       "quoteItemRelationship": [
         {
           "relationshipType": "UNI_REFERENCE",
-          "id": "1"
+          "id": "quote-uni"
         }
       ],
       "productOfferingQualificationItem": {
-        "productOfferingQualificationId": "CE_POQ_ID",
-        "id": "2"
+        "productOfferingQualificationId": "<CE_POQ_ID>",
+        "id": "poq-eline"
       },
       "requestedQuoteItemTerm": {
         "duration": {
@@ -1933,19 +1979,19 @@ curl -sS -X POST "$BASE/quote" \
   --data-binary @ce-quote-request.json
 ```
 
-Retain the top-level `id` as `CE_QUOTE_ID` and item ids `1` and `2`. Each item
-references its own POQ item, while both reference the same POQ resource. The
-E-Line's `UNI_REFERENCE` points to the UNI item `1` within this quote. Review the
-E-Line's price and term; the UNI's `quoteItemPrice: []` means no separate charge is
-quoted for the port.
+Retain the top-level `id` as `<CE_QUOTE_ID>` and item ids `quote-uni` and
+`quote-eline`. Each item references its own POQ item, while both reference the same
+POQ resource. The E-Line's `UNI_REFERENCE` points to the UNI item `quote-uni` within
+this quote. Review the E-Line's price and term; the UNI's `quoteItemPrice: []` means
+no separate charge is quoted for the port.
 
 <details>
 <summary>Example response, retrieved with <code>GET /quote/{id}</code> after the order below was placed: the POST answered <code>approved.orderable</code> with the first <code>stateChange</code> entry only</summary>
 
 ```json
 {
-  "id": "CE_QUOTE_ID",
-  "href": "https://<host>/<stage>/billie/quote/CE_QUOTE_ID",
+  "id": "<CE_QUOTE_ID>",
+  "href": "https://<host>/<stage>/billie/quote/<CE_QUOTE_ID>",
   "state": "accepted",
   "quoteLevel": "firm",
   "externalId": "buyer-demo-ce-quote-001",
@@ -1980,7 +2026,7 @@ quoted for the port.
   "note": [],
   "quoteItem": [
     {
-      "id": "1",
+      "id": "quote-uni",
       "action": "add",
       "state": "approved.orderable",
       "subjectToFeasibilityCheck": false,
@@ -2002,7 +2048,7 @@ quoted for the port.
         "place": [
           {
             "@type": "GeographicSiteRef",
-            "id": "ADDRESS_ID",
+            "id": "<ADDRESS_ID>",
             "role": "INSTALL_LOCATION"
           }
         ],
@@ -2035,12 +2081,12 @@ quoted for the port.
       "quoteItemRelationship": [],
       "terminationError": [],
       "productOfferingQualificationItem": {
-        "productOfferingQualificationId": "CE_POQ_ID",
-        "id": "1"
+        "productOfferingQualificationId": "<CE_POQ_ID>",
+        "id": "poq-uni"
       }
     },
     {
-      "id": "2",
+      "id": "quote-eline",
       "action": "add",
       "state": "approved.orderable",
       "subjectToFeasibilityCheck": false,
@@ -2098,7 +2144,7 @@ quoted for the port.
         "productRelationship": [
           {
             "relationshipType": "ENNI_REFERENCE",
-            "id": "ENNI_ID"
+            "id": "<ENNI_ID>"
           }
         ],
         "productOffering": {
@@ -2153,13 +2199,13 @@ quoted for the port.
       "quoteItemRelationship": [
         {
           "relationshipType": "UNI_REFERENCE",
-          "id": "1"
+          "id": "quote-uni"
         }
       ],
       "terminationError": [],
       "productOfferingQualificationItem": {
-        "productOfferingQualificationId": "CE_POQ_ID",
-        "id": "2"
+        "productOfferingQualificationId": "<CE_POQ_ID>",
+        "id": "poq-eline"
       }
     }
   ],
@@ -2183,7 +2229,7 @@ quoted for the port.
 ### Carrier Ethernet order
 
 **Submitting this request places an order.** Save this as `ce-order-request.json`,
-substituting `CE_QUOTE_ID` and the offering ids returned by the quote:
+replacing `<ADDRESS_ID>` and `<CE_QUOTE_ID>`, with the offering ids returned by the quote:
 
 ```json
 {
@@ -2198,11 +2244,11 @@ substituting `CE_QUOTE_ID` and the offering ids returned by the quote:
   ],
   "productOrderItem": [
     {
-      "id": "order-1",
+      "id": "order-uni",
       "action": "add",
       "quoteItem": {
-        "quoteId": "CE_QUOTE_ID",
-        "id": "1"
+        "quoteId": "<CE_QUOTE_ID>",
+        "id": "quote-uni"
       },
       "product": {
         "productConfiguration": {
@@ -2218,7 +2264,7 @@ substituting `CE_QUOTE_ID` and the offering ids returned by the quote:
         "place": [
           {
             "@type": "GeographicSiteRef",
-            "id": "ADDRESS_ID",
+            "id": "<ADDRESS_ID>",
             "role": "INSTALL_LOCATION"
           }
         ],
@@ -2228,11 +2274,11 @@ substituting `CE_QUOTE_ID` and the offering ids returned by the quote:
       }
     },
     {
-      "id": "order-2",
+      "id": "order-eline",
       "action": "add",
       "quoteItem": {
-        "quoteId": "CE_QUOTE_ID",
-        "id": "2"
+        "quoteId": "<CE_QUOTE_ID>",
+        "id": "quote-eline"
       },
       "product": {
         "productConfiguration": {
@@ -2284,7 +2330,7 @@ substituting `CE_QUOTE_ID` and the offering ids returned by the quote:
         "productRelationship": [
           {
             "relationshipType": "ENNI_REFERENCE",
-            "id": "ENNI_ID"
+            "id": "<ENNI_ID>"
           }
         ],
         "productOffering": {
@@ -2302,29 +2348,30 @@ curl -sS -X POST "$BASE/productOrder" \
   --data-binary @ce-order-request.json
 ```
 
-The order includes both items. Its own item ids (`order-1`, `order-2`) need not match
-the quote's ids: `quoteItem.id` identifies the quote item being ordered. Both
+The order includes both items. Its own item ids (`order-uni`, `order-eline`) need not
+match the quote's ids: `quoteItem.id` identifies the quote item being ordered. Both
 references must use the same quote resource id. Configuration URNs end in `:order`;
 send the full configuration from each quoted item, using the corresponding Order
-URN. Other configuration values must match the quote.
+URN. Other configuration values must match the quote: see
+[the same product through the flow](#the-same-product-through-the-flow).
 
 <details>
 <summary>Example response (<code>201 Created</code>)</summary>
 
 ```json
 {
-  "id": "CE_ORDER_ID",
-  "href": "https://<host>/<stage>/billie/productOrder/CE_ORDER_ID",
+  "id": "<CE_ORDER_ID>",
+  "href": "https://<host>/<stage>/billie/productOrder/<CE_ORDER_ID>",
   "externalId": "buyer-demo-ce-order-001",
   "state": "acknowledged",
   "orderDate": "2026-11-26T14:56:31.408256+00:00",
   "productOrderItem": [
     {
-      "id": "order-1",
+      "id": "order-uni",
       "action": "add",
       "quoteItem": {
-        "quoteId": "CE_QUOTE_ID",
-        "id": "1"
+        "quoteId": "<CE_QUOTE_ID>",
+        "id": "quote-uni"
       },
       "product": {
         "productConfiguration": {
@@ -2340,7 +2387,7 @@ URN. Other configuration values must match the quote.
         "place": [
           {
             "@type": "GeographicSiteRef",
-            "id": "ADDRESS_ID",
+            "id": "<ADDRESS_ID>",
             "role": "INSTALL_LOCATION"
           }
         ],
@@ -2351,11 +2398,11 @@ URN. Other configuration values must match the quote.
       "state": "acknowledged"
     },
     {
-      "id": "order-2",
+      "id": "order-eline",
       "action": "add",
       "quoteItem": {
-        "quoteId": "CE_QUOTE_ID",
-        "id": "2"
+        "quoteId": "<CE_QUOTE_ID>",
+        "id": "quote-eline"
       },
       "product": {
         "productConfiguration": {
@@ -2407,7 +2454,7 @@ URN. Other configuration values must match the quote.
         "productRelationship": [
           {
             "relationshipType": "ENNI_REFERENCE",
-            "id": "ENNI_ID"
+            "id": "<ENNI_ID>"
           }
         ],
         "productOffering": {
@@ -2578,6 +2625,57 @@ of this API acts on them.
 
 **Not served at all:** `POST /cancelQuote`, the notification hub (`POST /hub`),
 `GET /geographicSite`, and product inventory.
+
+---
+
+## About this document
+
+**Reviewed against the current implementation on 30 November 2026.** The request
+examples are checked with the request validators; they are not promises of
+serviceability or price. The Broadband and Carrier Ethernet worked flows, retrieval,
+`externalId` filters and quote decline were run against the staging API on 26 and 30
+November 2026, and the example responses come from those runs, with ids, S-VLANs and
+amounts replaced. Carrier Ethernet was tested with an authorised test ENNI; use your
+own assigned handover reference when integrating.
+
+Values in angle brackets, such as `<ADDRESS_ID>`, are placeholders: replace them,
+brackets included. Every other value in a request example is one of two kinds.
+
+**Examples you may change.** Choose values that match the service agreed with Cegecom:
+
+- the address: street, number, postcode, city, and a unit's `levelNumber` and
+  `subUnitNumber` (`levelType` and `subUnitType` are not compared)
+- the contact details: `name`, `emailAddress` and `number` (use your own)
+- your own references: item ids, `externalId`, and the `reason` of a decline
+- `buyerRequestedQuoteLevel`: `firm` or `budgetary` (see [Quote](#quote))
+- `provideAlternative`: `true` asks address validation for alternatives when there is
+  no exact match
+- the product choices: bandwidths (`irValue`), the contract term
+  (`requestedQuoteItemTerm.duration.amount`, in months) and the IPv4 prefixes, within
+  what [`GET /productOffering`](#product-catalogue) lists for you
+- for Carrier Ethernet: the CE-VLAN (`ovcEndPointMapFormU`), the ENNI S-VLAN
+  (`ovcEndPointMapFormE`), the physical link (`listofPhysicalLinks`), and
+  `envelopeId`, which is kept and returned but not acted on
+
+**Fixed values, sent as shown:**
+
+- `action`: `add`
+- `instantSyncQualification` and `instantSyncQuote`: `true`
+- `irUnits`: `MBPS`, in upper case (or another unit MEF spells this way; see
+  [Products and terms](#products-and-terms))
+- the term's `units`: `calendarMonths`
+- `@type`: the product type or URN for the endpoint you call, `FieldedAddress` for an
+  address, and `GeographicAddressRef` or `GeographicSiteRef` for a `place` (both are
+  accepted)
+- the roles: `INSTALL_LOCATION` for a `place`; `productOrderContact` on at least one
+  order contact (required); `buyerContactInformation`, MEF's role for your contact,
+  on a POQ or quote contact
+- `relationshipType`: `UNI_REFERENCE` and `ENNI_REFERENCE`
+- `mapType`: `FORM_U` at the UNI and `FORM_E` at the ENNI
+- the class of service: `Basic`
+- the specification ids: `UNISpec` and `ELineSpec`
+- the UNI's offering id: `CONNECT-ETHERNET-UNI`. Other offering ids come from
+  [`GET /productOffering`](#product-catalogue) or the POQ response.
 
 ---
 
