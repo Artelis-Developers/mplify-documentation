@@ -4,7 +4,7 @@
 
 # Cegecom MEF LSO Sonata (Billie) API
 
-**Last updated:** 30 November 2026
+**Last updated:** 15 December 2026
 
 Serviceability, quoting and ordering for Connect-Ethernet (Carrier Ethernet) and
 internet access, to the **MEF LSO Sonata Billie** release.
@@ -14,7 +14,7 @@ angle brackets, such as `<ADDRESS_ID>`, is a **placeholder**: replace it, bracke
 included, with your own value. See [About this document](#about-this-document) for
 how the examples were checked.
 
-**Latest change:** Upcoming (Breaking), Connect-Ethernet `@type` must be the MEF URN, contract terms must be in `calendarMonths`, and a firm quote we cannot provide has no `quoteLevel` - see [Changelog](#changelog).
+**Latest change:** 15 December 2026 (Breaking), Connect-Ethernet `@type` must be the MEF URN, contract terms must be in `calendarMonths`, and a firm quote we cannot provide has no `quoteLevel` - see [Changelog](#changelog).
 
 New here? Read the **Getting started** list under [Contents](#contents) in order: it
 takes you from the products we sell to a placed order. The
@@ -2811,7 +2811,7 @@ production. It is dated with the day it reaches production.
 to you. Above all: **address ids issued before 13 November 2026 no longer work.**
 Validate each saved address again and store the id returned.
 
-### Upcoming - Breaking - on staging, not yet in production
+### 15 December 2026 - Breaking
 
 | Change | Before | Now |
 |---|---|---|
@@ -2819,7 +2819,7 @@ Validate each saved address again and store the id returned.
 | A contract term in a unit other than `calendarMonths` (quote `requestedQuoteItemTerm`, order `requestedItemTerm`) | the amount read as months whatever the unit: 36 `calendarDays` was priced as 36 months | `422 invalidValue` on `duration/units`. A term with no `units` is still read as months |
 | `quoteLevel` of a firm quote in `unableToProvide` | the level you asked for, `firm` | absent, as MEF 80 asks of a firm quote in that state. `buyerRequestedQuoteLevel` is unchanged; a budgetary quote keeps `budgetary` |
 
-### Upcoming - Additive - on staging, not yet in production
+### 15 December 2026 - Additive
 
 | Change | Before | Now |
 |---|---|---|
