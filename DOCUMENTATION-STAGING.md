@@ -6,31 +6,46 @@
 
 **Last updated:** 30 November 2026
 
-Serviceability, quoting and ordering for Carrier Ethernet and internet access, to the
-**MEF LSO Sonata Billie** release.
+Serviceability, quoting and ordering for Connect-Ethernet (Carrier Ethernet) and
+internet access, to the **MEF LSO Sonata Billie** release.
 
 This is the reference for buyers integrating with us. In every example, a value in
 angle brackets, such as `<ADDRESS_ID>`, is a **placeholder**: replace it, brackets
 included, with your own value. See [About this document](#about-this-document) for
 how the examples were checked.
 
-**Latest change:** 30 November 2026 (Breaking), an Online-Business offering id on a `DIA` item, or an Online-Corporate one on a `BROADBAND` item, is now refused with `422 referenceNotFound` - see [Changelog](#changelog).
+**Latest change:** Upcoming (Breaking), Connect-Ethernet `@type` must be the MEF URN, contract terms must be in `calendarMonths`, and a firm quote we cannot provide has no `quoteLevel` - see [Changelog](#changelog).
 
-Cegecom supplies your environment URL, credentials and handover references; the
-offerings you can quote are listed by [`GET /productOffering`](#product-catalogue).
-Confirm availability in your assigned environment before going live.
+New here? Read the **Getting started** list under [Contents](#contents) in order: it
+takes you from the products we sell to a placed order. The
+[Reference](#what-we-require-of-a-request) sections after it are for looking things up.
 
 ---
 
 ## Contents
 
+**Getting started** - read these in order the first time:
+
 - [What this API is](#what-this-api-is)
+- [Products and terms](#products-and-terms)
 - [The flow](#the-flow)
+- [Before you start](#before-you-start)
 - [Base URL and authentication](#base-url-and-authentication)
+- [Worked integration example](#worked-integration-example): Online-Business and
+  Online-Corporate, step by step
+- [Connect-Ethernet integration](#connect-ethernet-integration): step by step
+  - [Connect-Ethernet quote](#connect-ethernet-quote)
+  - [Connect-Ethernet order](#connect-ethernet-order)
+- [Retrieval and filtering](#retrieval-and-filtering)
+  - [Recovering after a timeout](#recovering-after-a-timeout)
+
+**Reference** - look things up here:
+
 - [What we require of a request](#what-we-require-of-a-request)
   - [The MEF specification and optional fields](#the-mef-specification-and-optional-fields)
   - [Internet product configuration](#internet-product-configuration)
   - [IPv4 prefix options](#ipv4-prefix-options)
+  - [The six ids](#the-six-ids)
 - [Endpoints](#endpoints)
   - [Address validation](#address-validation)
   - [Retrieve an address](#retrieve-an-address)
@@ -39,14 +54,7 @@ Confirm availability in your assigned environment before going live.
   - [Decline a quote](#decline-a-quote)
   - [Product Order](#product-order)
   - [Product catalogue](#product-catalogue)
-- [Worked integration example](#worked-integration-example)
-- [Retrieval and filtering](#retrieval-and-filtering)
-  - [Recovering after a timeout](#recovering-after-a-timeout)
-- [Carrier Ethernet integration](#carrier-ethernet-integration)
-  - [Carrier Ethernet quote](#carrier-ethernet-quote)
-  - [Carrier Ethernet order](#carrier-ethernet-order)
 - [Errors](#errors)
-- [Products and terms](#products-and-terms)
 - [Where we are narrower than MEF](#where-we-are-narrower-than-mef)
 - [Not yet implemented](#not-yet-implemented)
 - [About this document](#about-this-document)
@@ -72,6 +80,55 @@ are not served; see [Where we are narrower than MEF](#where-we-are-narrower-than
 
 ---
 
+## Products and terms
+
+We sell three products:
+
+| Product | What it is | Delivered over |
+|---|---|---|
+| **Online-Business** | internet access, with a download rate and a lower upload rate (for example 1000/500 Mbps) | shared access |
+| **Online-Corporate** | internet access, with one rate in both directions | Cegecom fibre where it reaches the address, otherwise shared access |
+| **Connect-Ethernet** | a point-to-point Ethernet connection from your end customer's site to your own network, handed over on your ENNI | Cegecom fibre |
+
+Online-Business and Online-Corporate are the **internet products**; Connect-Ethernet is
+our **Carrier Ethernet** product. MEF models Connect-Ethernet as two parts, an
+**Access E-Line** (the connection) and an **Operator UNI** (the port at the customer's
+site), and you send both: see [Connect-Ethernet integration](#connect-ethernet-integration).
+
+**Names in requests.** This document calls each product by its name above. In a
+request, the product is chosen by `productConfiguration.@type` and
+`productOffering.id`:
+
+| Product | Offering ids | `@type` |
+|---|---|---|
+| Online-Business | `ONLINE-BUSINESS-*` | `BROADBAND` |
+| Online-Corporate | `ONLINE-CORPORATE-*` | `DIA` |
+| Connect-Ethernet, the Access E-Line | `CONNECT-ETHERNET-*` | the Access E-Line URN, e.g. `urn:mef:lso:spec:sonata:access-eline:v2.0.0:poq` |
+| Connect-Ethernet, the Operator UNI | `CONNECT-ETHERNET-UNI`: supplied with the connection and not charged | the Operator UNI URN, e.g. `urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:poq` |
+
+For Connect-Ethernet, `@type` must be the URN, ending in the endpoint you call
+(`:poq`, `:quote` or `:order`). Our internal names `ACCESS_ELINE` and `OPERATOR_UNI`
+are refused with `422 invalidValue`, and the message gives the URN to send.
+
+The catalogue decides what is sold, and it is keyed on `(offering, term)`. An offering
+is found only under its own product: an `ONLINE-BUSINESS-*` id on a `DIA` item is
+`422 referenceNotFound`.
+
+The number in the name is the rate in Mbps, and the bandwidth you state must match it.
+State it with `irUnits` in MEF's spelling, upper case: `MBPS` (also `BPS`, `KBPS`,
+`GBPS`, `TBPS`). Any other spelling, `mbps` included, is `422 invalidValue`.
+`ONLINE-BUSINESS-1000/500` is asymmetric — 1000 down, 500 up; the others are symmetric.
+The contract terms each offering can be quoted for are listed by
+[`GET /productOffering`](#product-catalogue); they can change without an API release.
+
+Asking for a term an offering does not have is `422 referenceNotFound`, and the message
+names the terms it does have.
+
+The table explains the naming; [`GET /productOffering`](#product-catalogue) is the
+authoritative list of the offerings, terms and options you can quote.
+
+---
+
 ## The flow
 
 ```
@@ -89,6 +146,24 @@ is refused rather than accepted and reconciled later.
 back on the next step. You may also set your own `externalId` on POQ, Quote and Order; it is
 optional, we store it, and you can filter listings by it. It is *not* an identifier we
 resolve — `GET /quote/{id}` wants our id.
+
+---
+
+## Before you start
+
+You need these from Cegecom before your first request:
+
+| What | Used for |
+|---|---|
+| your environment: staging for integration and testing, main for production | the [base URL](#base-url-and-authentication) |
+| an API key for that environment | the `x-api-key` header on every request |
+| the products, terms and options agreed for your account | they appear in [`GET /productOffering`](#product-catalogue) once set up |
+| **Connect-Ethernet only:** your ENNI reference, assigned to your API key | `<ENNI_ID>` in every Connect-Ethernet request |
+| **Connect-Ethernet only:** the S-VLANs and the UNI's physical link to use | the [Connect-Ethernet configuration](#connect-ethernet-integration) |
+
+Then start with the [worked integration example](#worked-integration-example), or, for
+Connect-Ethernet, with [Connect-Ethernet integration](#connect-ethernet-integration).
+Each step there links to the reference sections further down when you need detail.
 
 ---
 
@@ -118,587 +193,6 @@ and logs. Use the same buyer credentials throughout a linked flow.
 A missing or unknown key is rejected with HTTP 403 and the body
 `{"message": "Forbidden"}`. That answer comes from the gateway in front of the service,
 so it does not have the shape described under [Errors](#errors).
-
----
-
-## What we require of a request
-
-MEF states most of this in `required` lists; a few rules are in prose and no schema
-validator will catch them, so they are collected here.
-
-**On every create (`POQ`, `Quote`, `Order`):**
-
-| Field | Where | Notes |
-|---|---|---|
-| item `id` | every item | yours, and what relationships point at |
-| item `action` | every item | must be `add` — see below |
-| `product.productConfiguration` | every item | required for `add`; `@type` selects the product |
-| `relatedContactInformation` | body (POQ, Order) | all four of `role`, `name`, `emailAddress`, `number` on each contact |
-
-**Per endpoint:**
-
-| Field | Where | Notes |
-|---|---|---|
-| `instantSyncQualification` | POQ | must be `true` |
-| `instantSyncQuote` | Quote | must be `true` |
-| `buyerRequestedQuoteLevel` | Quote | `budgetary` or `firm` |
-| `productOrderContact` | Order contacts | at least one contact with this role |
-| `quoteItem` (`quoteId` + `id`) | every order item | we require the quote |
-
-**`externalId` is optional** on all three. Send one and it must be unique among your
-records; omit it and you get our id only.
-
-**Two things that must *not* be sent on an `add`:**
-
-- `product.id` — it identifies an **in-service** product, so it has nothing to name on
-  a create. This is not the item's own `id`, which *is* required. See
-  [the six ids](#the-six-ids).
-- anything under [Not yet implemented](#not-yet-implemented) — we refuse rather than
-  accept and ignore.
-
-### The MEF specification and optional fields
-
-This API implements the MEF LSO Sonata **Billie** release. Request and response shapes
-are those of the Billie API definitions, and the Access E-Line and Operator UNI
-configurations are the Billie product schemas named by the URNs in this document
-(`urn:mef:lso:spec:sonata:access-eline:v2.0.0:poq` and so on). MEF publishes both in the
-[MEF LSO Sonata SDK](https://github.com/MEF-GIT/MEF-LSO-Sonata-SDK); use its Billie
-release.
-
-This document does not repeat the specification. It states what we require beyond it,
-what we refuse, what our values mean, and the two configurations MEF does not define
-([below](#internet-product-configuration)).
-
-**Optional fields are accepted, kept and compared.** A field the schema allows and this
-document does not mention is accepted, stored with your request and returned on the
-answer, but we do not act on it. It still matters later, because of the next rule.
-
-<a id="the-same-product-through-the-flow"></a>
-
-**The same product through the flow.** A quote item must describe the same product as
-the POQ item it names, and an order item the same as its quote item and that POQ item:
-the offering, the location, the existing-product relationships (such as the ENNI) and
-the whole `productConfiguration`. Every configuration field is compared, optional ones
-included, in presence and value: both bandwidths and their units, the IPv4 prefixes,
-anything else you sent. Nothing is inherited: a field sent on the POQ and left out of
-the quote is a mismatch, and a quote reference alone does not describe the product.
-Only two differences are allowed: for Carrier Ethernet the URN suffix of `@type`
-(`:poq`, `:quote`, `:order`), and for the internet products an omitted WAN prefix,
-which is the same as `"/30"`. A contract term stated on an order must also agree with
-the quote. A mismatch is refused with `422 invalidValue`, with a `propertyPath` naming
-the field.
-
-The comparison is with our **answer**, not with your earlier request: a quote item is
-compared with the POQ item as the POQ response returned it, and an order item with the
-quote item as the quote response returned it. This matters when a POQ item named a
-`productSpecification` instead of an offering: the POQ response names the offering we
-chose in `productOffering.id`, and the quote and order must name that offering.
-`productSpecification` itself is not compared.
-
-**What we act on in a Carrier Ethernet configuration:**
-
-| Field | Product | What we do with it |
-|---|---|---|
-| `@type` | both | selects the product; the URN must be the one for the endpoint you call |
-| `uniEp.ovcEndPointMap`, `enniEp.ovcEndPointMap` | Access E-Line | `mapType` must be `FORM_U` at the UNI and `FORM_E` at the ENNI; the ENNI's S-VLAN is `ovcEndPointMapFormE` (see [S-VLANs on the ENNI](#s-vlans-on-the-enni)) |
-| `ingressBandwidthProfilePerClassOfServiceName[].bwpFlow.cir` at `uniEp` and `enniEp` | Access E-Line | the rate, with `irUnits`: upload at the UNI, download at the ENNI. It must be the offering's rate |
-| `listOfClassOfServiceNames`, `classOfServiceName` | Access E-Line | must be `Basic` |
-| `product.productRelationship` with `ENNI_REFERENCE` | Access E-Line | your handover, which must be assigned to your API key |
-
-The UNI's physical link (`listofPhysicalLinks`) is not checked by the API; agree it with
-Cegecom.
-
-### Internet product configuration
-
-Online-Business (`BROADBAND`) and Online-Corporate (`DIA`) use Cegecom's own
-configurations. MEF defines no schema for them, so this table is all of it:
-
-| Field | | Meaning |
-|---|---|---|
-| `@type` | required | `BROADBAND` or `DIA` |
-| `ipUni.egressBandwidthProfileEnvelope.cir` | required | the download rate: `irValue` and `irUnits` |
-| `ipUni.ingressBandwidthProfileEnvelope.cir` | required | the upload rate: `irValue` and `irUnits` |
-| `wanIpv4Prefix` | optional | see [IPv4 prefix options](#ipv4-prefix-options) |
-| `lanIpv4Prefix` | optional | see [IPv4 prefix options](#ipv4-prefix-options) |
-
-Both rates must equal the offering's: `ONLINE-BUSINESS-1000/500` is 1000 Mbps down and
-500 Mbps up, `ONLINE-CORPORATE-200` is 200 Mbps both ways (see
-[Products and terms](#products-and-terms)). Anything else in the configuration is
-accepted and kept, as described above, and has no effect.
-
-```json
-{
-  "@type": "BROADBAND",
-  "ipUni": {
-    "egressBandwidthProfileEnvelope": { "cir": { "irValue": 1000, "irUnits": "MBPS" } },
-    "ingressBandwidthProfileEnvelope": { "cir": { "irValue": 500, "irUnits": "MBPS" } }
-  }
-}
-```
-
-### IPv4 prefix options
-
-Broadband (`BROADBAND`) and Online-Corporate (`DIA`) products accept two optional
-fields inside `product.productConfiguration` in POQ, Quote and Order requests:
-
-- `wanIpv4Prefix`: select a WAN prefix; omission selects `/30`.
-- `lanIpv4Prefix`: select a LAN prefix; omission selects no LAN option.
-
-POQ, Quote and Order responses explicitly include `wanIpv4Prefix: "/30"` when
-WAN was omitted. A selected WAN prefix is preserved; no LAN default is added.
-
-Send either field or both. A LAN-only selection also receives the default WAN
-`/30`. Availability is checked separately for LAN and WAN in the option catalogue
-and can change without an API update. For example, inside `productConfiguration`:
-
-```json
-{
-  "@type": "BROADBAND",
-  "wanIpv4Prefix": "/30",
-  "lanIpv4Prefix": "/29"
-}
-```
-
-Keep both selections the same through POQ, Quote and Order
-([the same product through the flow](#the-same-product-through-the-flow)): omission
-and an explicit `"/30"` are equivalent for WAN only. Values must use IPv4 prefix
-notation from `/0` to `/32`. Malformed values, including `null`, and use on Ethernet
-products return
-`422 invalidValue`. A valid prefix absent from the catalogue returns
-`422 referenceNotFound` during POQ or Quote. These errors identify the field with
-`propertyPath`. Order checks the agreed configuration and uses the quoted price.
-
-The charges for the selected prefixes, including the default WAN `/30`, are included
-in the item's price: a quote returns one recurring and one installation charge per
-priced item. Prices are those agreed for your account.
-
-<a id="the-five-ids"></a>
-
-### The six ids
-
-Easy to conflate, and only one of them is forbidden on an `add`:
-
-| Field | Identifies | On `add` |
-|---|---|---|
-| `…Item[].id` | your own name for this item | **required** |
-| `…ItemRelationship[].id` | another item in the same request | fine |
-| `product.productRelationship[].id` | a referenced product, e.g. an ENNI | fine |
-| `product.productOffering.id` | a catalogue entry | **required** on every Quote and Order item |
-| `product.productSpecification.id` | a category of product | POQ only, in place of the offering |
-| `product.id` | an **in-service** product | **refused** |
-
----
-
-## Endpoints
-
-### Address validation
-
-```
-POST /geographicAddressValidation
-```
-
-Takes an address, returns the closest matches and an id for each.
-
-```json
-{
-  "provideAlternative": true,
-  "submittedGeographicAddress": {
-    "@type": "FieldedAddress",
-    "streetName": "Rue de Gibraltar", "streetNr": "18",
-    "postcode": "1624", "city": "Luxembourg", "country": "Luxembourg"
-  }
-}
-```
-
-Take `bestMatchGeographicAddress.id` and use it as a `place` on the next step.
-
-**What comes back.** `validationResult` is one of Billie's three values:
-
-| `validationResult` | Carries | Meaning |
-|---|---|---|
-| `success` | `bestMatchGeographicAddress` | the building you sent |
-| `partial` | `alternateGeographicAddress` only | no exact match; these are buildings in the same postcode whose street begins like yours. Review one before using its id |
-| `fail` | neither | no match, and no alternatives (or `provideAlternative` was not `true`) |
-
-The best match and each alternative is **our** record of the building: a
-`FieldedAddress` with `id`, `href`, and the street, number, postcode and city as we
-hold them (`RUE DE L'ETANG`, not the spelling you sent). The number is split into
-MEF's fields: `12A` is `"streetNr": "12", "streetNrSuffix": "A"`, and a building
-numbered `20-22` is `"streetNr": "20", "streetNrLast": "22"`. Your request is
-returned unchanged as `submittedGeographicAddress`. Alternatives are only offered
-when there is no best match.
-
-**How an address is matched.** Within the postcode you give, the street is compared
-without regard to case, accents, a leading street type (`Rue de`, `Avenue`, `Av.`),
-or how punctuation is written: `Rue de l'Etang`, `rue de l’étang` and
-`Rue de l Etang` are the same street. The house number must be the building's own
-(`4A` and `4a` agree; `4` does not match `4A`). Send it in `streetNr`, or split
-across `streetNrSuffix` and `streetNrLast` as MEF intends - `"streetNr": "4",
-"streetNrSuffix": "A"` is `4A`. `streetNr` may be omitted for a building that has
-none. The postcode may carry the country prefix (`L-1624`). `city` is optional;
-when given it must be the building's. `streetName`, `postcode` and `city` must be
-present.
-
-**What we refuse, with `422 invalidValue`:**
-
-| You send | `propertyPath` | Why |
-|---|---|---|
-| a `country` other than Luxembourg (`Luxembourg`, `LU`, `LUX`, `Luxemburg`, `Lëtzebuerg` are all accepted; omitted means Luxembourg) | `.../country` | we hold Luxembourg addresses only |
-| `"@type": "FormattedAddress"` | `.../@type` | we match fielded addresses; send the street, number, postcode and city as separate fields |
-| `"@type": "MEFGeographicPoint"` or `"GeographicAddressLabel"` without an `associatedGeographicAddress` | `.../@type` | we do not look addresses up by coordinates or by label |
-
-A `MEFGeographicPoint` or `GeographicAddressLabel` that carries an
-`associatedGeographicAddress` is validated by that fielded address. `@type` may be
-omitted, and is then taken to be `FieldedAddress`.
-
-**Floors, flats and rooms (units).** A building may have units: flats, offices,
-shops and technical rooms, each with its own id (the building id followed by
-`#` and seven digits, e.g. `696001023500100002#0000011`). To validate one, send the
-building's address with a `geographicSubAddress`:
-
-```json
-{
-  "provideAlternative": true,
-  "submittedGeographicAddress": {
-    "@type": "FieldedAddress",
-    "streetName": "Rue Jean Piret", "streetNr": "3",
-    "postcode": "2350", "city": "Luxembourg", "country": "Luxembourg",
-    "geographicSubAddress": {
-      "levelType": "FLOOR", "levelNumber": "3",
-      "subUnit": [{ "subUnitType": "FLAT", "subUnitNumber": "302" }]
-    }
-  }
-}
-```
-
-The building is matched first, as above; only then its units. A unit matches when
-its floor equals `levelNumber` (compared as a number, so `03` is `3`) and its
-apartment equals one of the `subUnitNumber`s, ignoring only case and spacing.
-`levelType`, `subUnitType` and `buildingName` are not compared.
-
-- **Exactly one unit matches:** `success`, and that unit is the best match, with its
-  floor and apartment in `geographicSubAddress` as we hold them.
-- **Otherwise** `partial`: the building first (you may always qualify the building
-  itself), then the units of the floor you stated, or every unit of the building
-  when you stated no floor or it has no units on that floor. With
-  `provideAlternative` not `true`, `fail`.
-
-**Apartments are matched exactly as we hold them, and not interpreted.** We hold
-each unit's designation as it is recorded for the network: often a floor-and-number
-code (`302` is floor 3, unit 02), sometimes with the label on the door (`101 (A35)`),
-sometimes a room name (`LOCAL TECHNIQUE`). Flat `2` on floor 3 does not match `302`; you receive
-the floor's units to choose from instead. Every unit is returned with
-`subUnitType: UNIT`, because we do not know whether it is a flat, a shop or a room.
-
-A unit id is used exactly like a building id: as the `place` of a POQ, Quote or
-Order, and with `GET /geographicAddress/{id}` (encode `#` as `%23` in the URL).
-A unit is qualified on its building's network.
-
-**Datacenter addresses have no units.** There, a `geographicSubAddress` is not
-matched and the datacenter building is the answer; order to the building.
-
-### Retrieve an address
-
-```
-GET /geographicAddress/{id}
-```
-
-Returns the address an id names, building or unit, exactly as validation answered
-it: the `href` on every validated address points here. A unit id's `#` is sent
-encoded, `%23`. `404 notFound` for an id we do not hold.
-
-**Address ids changed format on 13 November 2026.** An id obtained before then is
-answered `422 referenceNotFound` on a POQ; validate the address again to obtain its
-current id.
-
----
-
-### Product Offering Qualification
-
-```
-POST /productOfferingQualification
-GET  /productOfferingQualification/{id}
-GET  /productOfferingQualification?externalId=&limit=&offset=
-```
-
-Asks whether we can deliver a product at a location. Each item is answered
-independently with a `serviceabilityConfidence`:
-
-| Value | Meaning |
-|---|---|
-| `green` | serviceable |
-| `yellow` | probably serviceable, subject to a feasibility check |
-| `red` | not automatically serviceable — contact us for manual verification |
-
-A successful `POST` returns **`201 Created`**.
-
-**Installation interval.** A green or yellow item carries an `installationInterval`
-of **40 working days** (`"units": "businessDays"`), the same for every product. Read
-both `amount` and `units`.
-
-**A red item promises nothing.** It carries no `installationInterval`, and
-`subjectToFeasibilityCheck` is `false`: no check is scheduled on our side. Its
-`serviceabilityConfidenceReason` asks you to contact us by email for manual
-verification; our address is in `relatedContactInformation` on the same response.
-
-**Handover capacity is not checked.** For an Access E-Line we confirm that the ENNI
-you name exists and is assigned to your API key. We do not check its remaining
-capacity; managing the aggregate carried over your handover is yours.
-
-<a id="s-vlans-on-the-enni"></a>
-
-**S-VLANs on the ENNI.** An Access E-Line POQ must name the S-VLAN in
-`enniEp.ovcEndPointMap.ovcEndPointMapFormE`, and it must be free on that ENNI and
-between 2 and 4094:
-
-- If `ovcEndPointMapFormE` is absent or empty, the POQ is refused with
-  `422 missingProperty`. Your quote and order must carry the same S-VLAN as the POQ,
-  so it cannot be added later.
-- If it is already in use, the POQ is refused with `422 invalidValue`. The message
-  lists free S-VLANs to choose from, and `propertyPath` points to the id.
-- Two items of one request may not ask for the same S-VLAN on the same ENNI.
-- A POQ does not hold the S-VLAN for you. It is checked against the S-VLANs in use
-  at the time you ask; it becomes yours when the service is delivered.
-
-
-**Two ways to ask.** Name a `productOffering.id` from our catalogue, or name a
-`productSpecification.id` and let us answer with the offering that fits — MEF's
-*specification mode*, and the right choice when you want to know what we would sell you
-rather than whether a specific SKU is available. Specification mode is currently
-supported for the Carrier Ethernet shapes described below; Broadband and DIA requests
-must name a product offering. The offering we choose comes back on the answer, and
-that is what you quote against.
-
-An item may inherit another item's location through
-`qualificationItemRelationship: UNI_REFERENCE`, which is how a connection between two
-ends is described without repeating the address.
-
----
-
-### Quote
-
-```
-POST /quote
-GET  /quote/{id}
-GET  /quote?externalId=&limit=&offset=
-```
-
-Prices what a POQ said is serviceable. `productOfferingQualificationItem` on a quote
-item links back to the qualification — both halves, `productOfferingQualificationId`
-and `id`, because one qualification can answer several products.
-
-**Firm or budgetary** (`buyerRequestedQuoteLevel`, required):
-
-| | `firm` | `budgetary` |
-|---|---|---|
-| What it is | a committed price you can order | an indication of price, to plan or negotiate with |
-| `productOfferingQualificationItem` on every item | **required** (`422 missingProperty` if absent) | optional |
-| `quoteLevel` in the answer | `firm`, or `firmSubjectToFeasibilityCheck` | `budgetary` |
-| `state` in the answer | `approved.orderable` | `answered` |
-| Can be ordered | yes | **no**: request a firm quote to order |
-
-**What the POQ answered decides what the quote promises,** item by item:
-
-| POQ item | Quote item (firm) |
-|---|---|
-| `green` | priced, `approved.orderable`; level `firm` |
-| `yellow`, or `subjectToFeasibilityCheck: true` | priced, `approved.orderable`, `subjectToFeasibilityCheck: true`; level `firmSubjectToFeasibilityCheck` |
-| `red` | `unableToProvide`: no price, no installation interval |
-
-The quote's `quoteLevel` is that of its least committed item. If any item is
-`unableToProvide`, so is the quote, and it cannot be ordered; qualify again, or quote
-only the items that can be provided. A budgetary quote naming a `red` POQ item is
-also `unableToProvide`.
-
-**A POQ supports a quote until its `guaranteedUntilDate`.** A quote naming a POQ item
-past that date is refused with `422 invalidValue` on
-`productOfferingQualificationId`; qualify again.
-
-**Every item needs an install location:** `product.place`, or for an Access E-Line its
-UNI's. An item with neither is refused with `422 missingProperty` on
-`/quoteItem/{n}/product/place`.
-
-Each item must describe the product its POQ item qualified: see
-[the same product through the flow](#the-same-product-through-the-flow).
-
-The answer carries, per item, a `quoteItemPrice` (non-recurring and recurring),
-`quoteItemTerm`, and an installation interval of 40 working days, the same interval
-the POQ states (none of these on an `unableToProvide` item). A successful `POST`
-returns **`201 Created`** - also when the answer is `unableToProvide`: the quote exists,
-and says what we cannot provide.
-
-**A quote is valid for 90 days.** The quote carries a `validFor` window, and an order
-placed after `validFor.endDateTime` is refused with `422 invalidValue` on the quote
-reference; request a new quote. The quote's `state` is not changed when the window
-closes - it continues to read `approved.orderable` - so check the date, not only the
-state. A quote issued earlier keeps the window printed on it.
-
-**Every quote item names its offering.** `product.productOffering.id` is required on
-each item, including the UNI; use the ids the POQ answer returned. A quote item that
-names only a `productSpecification` is refused with `422 missingProperty`.
-
-**A quote item comes back under the id you gave it.** We do not rename items.
-
-**Some items are delivered but not charged.** A UNI port supplied with an Access E-Line
-is priced as part of the connection, so its `quoteItemPrice` is an empty array.
-This means no separate charge is quoted for the port, rather than a zero-priced
-standalone product.
-
-The port's offering is `CONNECT-ETHERNET-UNI`. It carries no rate, because a UNI item
-states none — the bandwidth belongs to the Access E-Line that terminates on it, and
-that is the item the price is on. Name it on the UNI quote item; the POQ answer returns
-it, so you can take it from there rather than hard-coding it. Any other offering id on
-a UNI item is refused with `422 referenceNotFound`.
-
-**One Access E-Line per UNI.** Each Access E-Line names the UNI it terminates on, each
-UNI carries exactly one Access E-Line, and a UNI is not quoted without one. A second
-connection needs a second UNI in the same quote. Item ids must be unique within the
-quote.
-
-**One class of service.** We supply a single Ethernet service level, named `Basic`.
-Wherever a Carrier Ethernet configuration names a class of service -
-`listOfClassOfServiceNames`, or `classOfServiceName` on a bandwidth profile - it must
-be `Basic`; any other name is refused with `422 invalidValue`. This applies to POQ and
-Quote alike.
-
----
-
-### Decline a quote
-
-```
-POST /rejectQuote
-```
-
-```json
-{ "quoteId": "Quote_...", "reason": "sourced elsewhere" }
-```
-
-Moves an orderable quote to `declined`. `reason` is optional. The response is the same
-shape as the request. This operation accepts POST only; unsupported methods return
-`501 notImplemented`.
-
-**The endpoint is named `rejectQuote` and the state is `declined`** — that is not a
-mistake on either side. MEF 80 defines one operation, *Cancel or Decline Quote*, and the
-API splits it by name; this is the Decline half. `rejected` in MEF is a seller-side
-validation outcome on the deferred flow, which we do not serve.
-
-`POST /cancelQuote` is **not served**: MEF 80 allows `cancelled` only from `inProgress`,
-and a synchronous quote never passes through that state.
-
-#### Quote states
-
-| State | How it is reached |
-|---|---|
-| `approved.orderable` | we answered your quote request |
-| `declined` | you called `POST /rejectQuote` |
-| `accepted` | **you placed an order against it** |
-| `expired` | refused for ordering. The state is not set automatically; a quote past `validFor.endDateTime` is refused on its date |
-
-`accepted`, `declined` and `expired` are final. An accepted quote cannot be declined and
-cannot be ordered a second time.
-
----
-
-### Product Order
-
-```
-POST /productOrder
-GET  /productOrder/{id}
-GET  /productOrder?externalId=&limit=&offset=
-```
-
-Orders one or more items of a quote. `MEFQuoteItemRef` names **one** quote item, so a
-two-item quote needs two order items. A successful `POST` returns **`201 Created`**.
-
-Every order item names its `product.productOffering.id` - the offering of the quote
-item it orders - or is refused with `422 missingProperty`. Order item ids must be
-unique, and a quote item can be ordered once: two order items naming the same quote
-item are refused.
-
-**An Access E-Line and its UNI are ordered together.** Ordering either without the
-other is refused with `422 invalidValue`.
-
-**Placing an order accepts its quote** — MEF 80: *"The ACCEPTED state is set by the
-Seller. It is triggered by a Product Order."* The order and the acceptance are written
-together; neither can happen without the other.
-
-Each item must describe the product its quote item priced, which is also checked
-against that item's POQ item: see
-[the same product through the flow](#the-same-product-through-the-flow).
-
-Only a quote in `approved.orderable`, and still inside its `validFor` window, may be
-ordered. Placing the Order moves it to
-`accepted`, so each quote may be used once. Other states, including `accepted`,
-`declined` and `inProgress`, return `422 invalidValue` on the quote reference.
-The state check and Order writes are enforced in one transaction, including when
-Orders arrive concurrently. Request a new quote for another order.
-
----
-
-### Product catalogue
-
-```
-GET /productOffering
-```
-
-Lists every offering **you** can quote, with what you need to build a request for it.
-No prices: those come from a quote. This is a **Cegecom extension**, not part of MEF
-Billie, which defines no catalogue API.
-
-The list is read live from the catalogue Quote prices from, and is specific to your
-API key: an offering, contract term or option appears only if a quote for it would be
-accepted for you. One call returns the whole list; there is no `/{id}`, filter or
-pagination. A failure to read the catalogue is `500 internalError`, never an empty
-list.
-
-```json
-[
-  {
-    "id": "CONNECT-ETHERNET-300",
-    "name": "Connect-Ethernet",
-    "productConfigurationType": {
-      "poq": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:poq",
-      "quote": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:quote",
-      "order": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:order"
-    },
-    "bandwidth": { "downMbps": 300, "upMbps": 300 },
-    "terms": ["12", "36"],
-    "soldSeparately": true
-  },
-  {
-    "id": "CONNECT-ETHERNET-UNI",
-    "name": "Connect-Ethernet UNI",
-    "productConfigurationType": {
-      "poq": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:poq",
-      "quote": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:quote",
-      "order": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:order"
-    },
-    "soldSeparately": false
-  },
-  {
-    "id": "ONLINE-CORPORATE-200",
-    "name": "Online-Corporate",
-    "productConfigurationType": "DIA",
-    "bandwidth": { "downMbps": 200, "upMbps": 200 },
-    "terms": ["12", "36"],
-    "soldSeparately": true,
-    "options": [
-      { "id": "WAN-PREFIX-29", "field": "wanIpv4Prefix", "type": "WAN", "prefix": "/29" },
-      { "id": "WAN-PREFIX-30", "field": "wanIpv4Prefix", "type": "WAN", "prefix": "/30", "default": true },
-      { "id": "LAN-PREFIX-29", "field": "lanIpv4Prefix", "type": "LAN", "prefix": "/29" }
-    ]
-  }
-]
-```
-
-| Field | Use it as |
-|---|---|
-| `id` | `product.productOffering.id` |
-| `productConfigurationType` | `product.productConfiguration.@type`. For Carrier Ethernet, the URN for the endpoint you are calling - each endpoint accepts only its own |
-| `bandwidth` | the rates your request must state, in Mbps |
-| `terms` | the contract terms, in months, you can quote |
-| `soldSeparately` | `false` for the UNI: quote and order it together with an Access E-Line, never alone. It carries no term or bandwidth |
-| `options` | Online-Business and Online-Corporate only. Put `prefix` in the property `field` names. The option marked `default` is what you get when you state no WAN prefix |
 
 ---
 
@@ -817,8 +311,7 @@ For `validationResult: "success"`, copy `bestMatchGeographicAddress.id` to
 
 An HTTP 200 alone does not mean the address matched. Check `validationResult`:
 `partial` means no match but alternatives in `alternateGeographicAddress` - review
-one before using its id; `fail` means neither. Do not proceed with a fabricated
-address id.
+one before using its id; `fail` means neither, and there is no id to continue with.
 
 **For a flat, office or room** rather than the whole building, add its floor and
 apartment to `submittedGeographicAddress`:
@@ -1413,9 +906,8 @@ The referenced quote moves to `accepted`. Retrieve the order to follow delivery:
 curl -sS "$BASE/productOrder/$ORDER_ID" -H "x-api-key: $KEY"
 ```
 
-Common later order states include `inProgress`, `completed`, `failed` and `rejected`.
-Use the returned `state` and `stateChange` information; do not interpret all HTTP 200
-responses as completed orders. A buyer cannot set order state through this API.
+The order then moves to `inProgress` and, once delivered, `completed`. See
+[Order states](#order-states) for every state and how often to check.
 
 ### 5. Decline an unneeded quote instead of ordering it
 
@@ -1436,71 +928,36 @@ cannot be declined. Retrieve the quote to confirm its resulting state.
 
 ---
 
-## Retrieval and filtering
+<a id="carrier-ethernet-integration"></a>
 
-Use resource ids for individual GETs and your own `externalId` for collection filters:
+## Connect-Ethernet integration
 
-```bash
-curl -sS "$BASE/productOfferingQualification/$POQ_ID" -H "x-api-key: $KEY"
-curl -sS "$BASE/quote/$QUOTE_ID" -H "x-api-key: $KEY"
-curl -sS "$BASE/productOrder/$ORDER_ID" -H "x-api-key: $KEY"
+Connect-Ethernet carries Ethernet traffic between your end customer's site and your own
+network, over Cegecom fibre:
 
-curl -sS -G "$BASE/productOfferingQualification" -H "x-api-key: $KEY" \
-  --data-urlencode "externalId=buyer-demo-poq-001"
-curl -sS -G "$BASE/quote" -H "x-api-key: $KEY" \
-  --data-urlencode "externalId=buyer-demo-quote-001"
-curl -sS -G "$BASE/productOrder" -H "x-api-key: $KEY" \
-  --data-urlencode "externalId=buyer-demo-order-001"
+```
+  end customer's site                    Cegecom                     your network
+  +-----------------+      UNI      +----------------+     ENNI     +------------+
+  |  customer kit   |---------------|  Access E-Line |--------------|  your kit  |
+  +-----------------+  CE-VLAN 200  +----------------+  S-VLAN 100  +------------+
 ```
 
-Filters match the complete reference exactly within your buyer's records. URL-encode
-query values, especially spaces, `#`, `+`, `&` and `/`; `--data-urlencode` does this.
-Do not put `externalId` in the resource-id path segment.
+| Term | What it is | Where it is in the request |
+|---|---|---|
+| **UNI** (Operator UNI) | the port we install at the customer's site | its own item, with the site as its `place` |
+| **Access E-Line** | the connection from that UNI to your ENNI, at one rate | its own item, pointing at the UNI item with `UNI_REFERENCE` |
+| **ENNI** | the existing handover between Cegecom's network and yours | `<ENNI_ID>`, named with `ENNI_REFERENCE` on the Access E-Line |
+| **S-VLAN** | the VLAN that tells this E-Line's traffic apart from others on your ENNI | `enniEp.ovcEndPointMap.ovcEndPointMapFormE` |
+| **CE-VLAN** | the customer's VLAN at the UNI | `uniEp.ovcEndPointMap.ovcEndPointMapFormU` |
 
-A collection returns an array of summaries; follow an entry's `href` or GET its `id`
-for the full resource. No match returns `200 []`. An illustrative order listing is:
-
-```json
-[
-  {
-    "id": "<ORDER_ID>",
-    "externalId": "buyer-demo-order-001",
-    "state": "acknowledged",
-    "orderDate": "2026-10-12T10:00:00Z",
-    "href": "https://<host>/<stage>/billie/productOrder/<ORDER_ID>"
-  }
-]
-```
-
-To list a page, use nonnegative `offset` and a positive `limit` (default 50):
-
-```bash
-curl -sS -G "$BASE/productOrder" -H "x-api-key: $KEY" \
-  --data-urlencode "limit=10" --data-urlencode "offset=0"
-```
-
-All three collections accept `externalId`, `state`, `projectId`, `limit` and `offset`.
-Only send `projectId` when you assigned one on creation. **Current limitation:** when
-`externalId` is present, `state` is not applied. Filter the returned summaries by state
-on your side if needed. Pagination has no cursor or total-count response, and filtered
-pages can be shorter than requested; do not treat a short page as a complete export.
-
-### Recovering after a timeout
-
-A lost response does not prove a create failed. Retain the `externalId` you sent and
-query the relevant collection before resending. An empty result immediately after a
-create may be temporary; allow a short delay and check again. A duplicate reference
-is refused rather than returning the original create response, so this is not a
-general idempotency-key mechanism. In particular, do not retry an uncertain order
-with a new reference or quote without first confirming its outcome with Cegecom.
-
----
-
-## Carrier Ethernet integration
-
-Connect-Ethernet uses the Billie Operator UNI and Access E-Line configurations; the
+So every Connect-Ethernet POQ, quote and order has **two items**, the UNI and the
+Access E-Line, and the examples name them `...-uni` and `...-eline`. The rate is stated
+twice on the Access E-Line, as upload at the UNI and as download at the ENNI. The
 fields we act on are listed under
 [The MEF specification and optional fields](#the-mef-specification-and-optional-fields).
+
+Validate the address first, exactly as in
+[step 1 of the worked example](#1-validate-the-address).
 
 The examples follow the [worked integration example](#worked-integration-example)'s
 convention: replace every value in angle brackets, brackets included. Besides
@@ -1637,7 +1094,7 @@ be free on your ENNI; see
 the E-Line use the UNI's installation location. `productRelationship` names the
 existing ENNI, not another request item. The ENNI must be authorised for the API key
 used for the request; ask your Cegecom contact to associate the handover with your
-credentials. You do not supply an ownership field in the payload. An unknown or
+credentials. An unknown or
 unauthorised ENNI returns `422 referenceNotFound`.
 
 Save the POQ template as `ce-poq-request.json` and submit it:
@@ -1649,8 +1106,8 @@ curl -sS -X POST "$BASE/productOfferingQualification" \
 ```
 
 Keep both item results and use the top-level POQ `id` as `<CE_POQ_ID>`.
-Where Cegecom supplies a composite reference, use the complete `<buyer-ref>#<seller-ref>`
-value. Do not confuse the ENNI reference with your API key or a request item id.
+Where Cegecom supplies a composite ENNI reference, use the complete
+`<buyer-ref>#<seller-ref>` value as `<ENNI_ID>`.
 
 In specification mode the answer names the offering we chose for each item, in
 `product.productOffering.id`: `CONNECT-ETHERNET-UNI` and `CONNECT-ETHERNET-100` here.
@@ -1843,7 +1300,9 @@ Those are the ids the quote must name.
 
 </details>
 
-### Carrier Ethernet quote
+<a id="carrier-ethernet-quote"></a>
+
+### Connect-Ethernet quote
 
 Save this as `ce-quote-request.json`, replacing `<ADDRESS_ID>`, `<ENNI_ID>` and
 `<CE_POQ_ID>`. Take the actual offering ids from the POQ response; this template shows
@@ -1979,7 +1438,7 @@ curl -sS -X POST "$BASE/quote" \
   --data-binary @ce-quote-request.json
 ```
 
-Retain the top-level `id` as `<CE_QUOTE_ID>` and item ids `quote-uni` and
+Use the top-level `id` as `<CE_QUOTE_ID>`, and keep the item ids `quote-uni` and
 `quote-eline`. Each item references its own POQ item, while both reference the same
 POQ resource. The E-Line's `UNI_REFERENCE` points to the UNI item `quote-uni` within
 this quote. Review the E-Line's price and term; the UNI's `quoteItemPrice: []` means
@@ -2226,10 +1685,13 @@ no separate charge is quoted for the port.
 
 </details>
 
-### Carrier Ethernet order
+<a id="carrier-ethernet-order"></a>
+
+### Connect-Ethernet order
 
 **Submitting this request places an order.** Save this as `ce-order-request.json`,
-replacing `<ADDRESS_ID>` and `<CE_QUOTE_ID>`, with the offering ids returned by the quote:
+replacing `<ADDRESS_ID>`, `<ENNI_ID>` and `<CE_QUOTE_ID>`. Use the offering ids the
+quote returned:
 
 ```json
 {
@@ -2512,6 +1974,685 @@ curl -sS -G "$BASE/productOrder" -H "x-api-key: $KEY" \
 
 ---
 
+## Retrieval and filtering
+
+Use resource ids for individual GETs and your own `externalId` for collection filters:
+
+```bash
+curl -sS "$BASE/productOfferingQualification/$POQ_ID" -H "x-api-key: $KEY"
+curl -sS "$BASE/quote/$QUOTE_ID" -H "x-api-key: $KEY"
+curl -sS "$BASE/productOrder/$ORDER_ID" -H "x-api-key: $KEY"
+
+curl -sS -G "$BASE/productOfferingQualification" -H "x-api-key: $KEY" \
+  --data-urlencode "externalId=buyer-demo-poq-001"
+curl -sS -G "$BASE/quote" -H "x-api-key: $KEY" \
+  --data-urlencode "externalId=buyer-demo-quote-001"
+curl -sS -G "$BASE/productOrder" -H "x-api-key: $KEY" \
+  --data-urlencode "externalId=buyer-demo-order-001"
+```
+
+Filters match the complete reference exactly within your buyer's records. URL-encode
+query values, especially spaces, `#`, `+`, `&` and `/`; `--data-urlencode` does this.
+Do not put `externalId` in the resource-id path segment.
+
+A collection returns an array of summaries; follow an entry's `href` or GET its `id`
+for the full resource. No match returns `200 []`. An illustrative order listing is:
+
+```json
+[
+  {
+    "id": "<ORDER_ID>",
+    "externalId": "buyer-demo-order-001",
+    "state": "acknowledged",
+    "orderDate": "2026-10-12T10:00:00Z",
+    "href": "https://<host>/<stage>/billie/productOrder/<ORDER_ID>"
+  }
+]
+```
+
+To list a page, use nonnegative `offset` and a positive `limit` (default 50):
+
+```bash
+curl -sS -G "$BASE/productOrder" -H "x-api-key: $KEY" \
+  --data-urlencode "limit=10" --data-urlencode "offset=0"
+```
+
+All three collections accept `externalId`, `state`, `projectId`, `limit` and `offset`.
+Only send `projectId` when you assigned one on creation. **Current limitation:** when
+`externalId` is present, `state` is not applied. Filter the returned summaries by state
+on your side if needed. Pagination has no cursor or total-count response, and filtered
+pages can be shorter than requested; do not treat a short page as a complete export.
+
+### Recovering after a timeout
+
+A lost response does not prove a create failed. Retain the `externalId` you sent and
+query the relevant collection before resending. An empty result immediately after a
+create may be temporary; allow a short delay and check again. A duplicate reference
+is refused rather than returning the original create response, so this is not a
+general idempotency-key mechanism. In particular, do not retry an uncertain order
+with a new reference or quote without first confirming its outcome with Cegecom.
+
+---
+
+## What we require of a request
+
+MEF states most of this in `required` lists; a few rules are in prose and no schema
+validator will catch them, so they are collected here.
+
+**On every create (`POQ`, `Quote`, `Order`):**
+
+| Field | Where | Notes |
+|---|---|---|
+| item `id` | every item | yours, and what relationships point at |
+| item `action` | every item | must be `add` — see below |
+| `product.productConfiguration` | every item | required for `add`; `@type` selects the product |
+| `relatedContactInformation` | body (POQ, Order) | all four of `role`, `name`, `emailAddress`, `number` on each contact |
+
+**Per endpoint:**
+
+| Field | Where | Notes |
+|---|---|---|
+| `instantSyncQualification` | POQ | must be `true` |
+| `instantSyncQuote` | Quote | must be `true` |
+| `buyerRequestedQuoteLevel` | Quote | `budgetary` or `firm` |
+| `productOrderContact` | Order contacts | at least one contact with this role |
+| `quoteItem` (`quoteId` + `id`) | every order item | we require the quote |
+
+**`externalId` is optional** on all three. Send one and it must be unique among your
+records; omit it and you get our id only.
+
+**Two things that must *not* be sent on an `add`:**
+
+- `product.id` — it identifies an **in-service** product, so it has nothing to name on
+  a create. This is not the item's own `id`, which *is* required. See
+  [the six ids](#the-six-ids).
+- anything under [Not yet implemented](#not-yet-implemented) — we refuse rather than
+  accept and ignore.
+
+### The MEF specification and optional fields
+
+This API implements the MEF LSO Sonata **Billie** release. Request and response shapes
+are those of the Billie API definitions, and the Access E-Line and Operator UNI
+configurations are the Billie product schemas named by the URNs in this document
+(`urn:mef:lso:spec:sonata:access-eline:v2.0.0:poq` and so on). MEF publishes both in the
+[MEF LSO Sonata SDK](https://github.com/MEF-GIT/MEF-LSO-Sonata-SDK); use its Billie
+release.
+
+This document does not repeat the specification. It states what we require beyond it,
+what we refuse, what our values mean, and the two configurations MEF does not define
+([below](#internet-product-configuration)).
+
+**Optional fields are accepted, kept and compared.** A field the schema allows and this
+document does not mention is accepted, stored with your request and returned on the
+answer, but we do not act on it. It still matters later, because of the next rule.
+
+<a id="the-same-product-through-the-flow"></a>
+
+**The same product through the flow.** A quote item must describe the same product as
+the POQ item it names, and an order item the same as its quote item and that POQ item:
+the offering, the location, the existing-product relationships (such as the ENNI) and
+the whole `productConfiguration`. Every configuration field is compared, optional ones
+included, in presence and value: both bandwidths and their units, the IPv4 prefixes,
+anything else you sent. Nothing is inherited: a field sent on the POQ and left out of
+the quote is a mismatch, and a quote reference alone does not describe the product.
+Only three differences are allowed: the case of `productOffering.id`
+(`connect-ethernet-uni` matches `CONNECT-ETHERNET-UNI`), for Connect-Ethernet the URN
+suffix of `@type` (`:poq`, `:quote`, `:order`), and for the internet products an
+omitted WAN prefix, which is the same as `"/30"`. A contract term stated on an order must also agree with
+the quote. A mismatch is refused with `422 invalidValue`, with a `propertyPath` naming
+the field.
+
+The comparison is with our **answer**, not with your earlier request: a quote item is
+compared with the POQ item as the POQ response returned it, and an order item with the
+quote item as the quote response returned it. This matters when a POQ item named a
+`productSpecification` instead of an offering: the POQ response names the offering we
+chose in `productOffering.id`, and the quote and order must name that offering.
+`productSpecification` itself is not compared.
+
+**What we act on in a Connect-Ethernet configuration:**
+
+| Field | Product | What we do with it |
+|---|---|---|
+| `@type` | both | selects the product; must be the URN for the endpoint you call, not `ACCESS_ELINE` or `OPERATOR_UNI` |
+| `uniEp.ovcEndPointMap`, `enniEp.ovcEndPointMap` | Access E-Line | `mapType` must be `FORM_U` at the UNI and `FORM_E` at the ENNI; the ENNI's S-VLAN is `ovcEndPointMapFormE`, or `EndPointMapFormE` as Billie's schema spells it (see [S-VLANs on the ENNI](#s-vlans-on-the-enni)) |
+| `ingressBandwidthProfilePerClassOfServiceName[].bwpFlow.cir` at `uniEp` and `enniEp` | Access E-Line | the rate, with `irUnits`: upload at the UNI, download at the ENNI. It must be the offering's rate |
+| `listOfClassOfServiceNames`, `classOfServiceName` | Access E-Line | must be `Basic` |
+| `product.productRelationship` with `ENNI_REFERENCE` | Access E-Line | your handover, which must be assigned to your API key |
+
+The UNI's physical link (`listofPhysicalLinks`) is not checked by the API; agree it with
+Cegecom.
+
+### Internet product configuration
+
+Online-Business (`BROADBAND`) and Online-Corporate (`DIA`) use Cegecom's own
+configurations. MEF defines no schema for them, so this table is all of it:
+
+| Field | | Meaning |
+|---|---|---|
+| `@type` | required | `BROADBAND` or `DIA` |
+| `ipUni.egressBandwidthProfileEnvelope.cir` | required | the download rate: `irValue` and `irUnits` |
+| `ipUni.ingressBandwidthProfileEnvelope.cir` | required | the upload rate: `irValue` and `irUnits` |
+| `wanIpv4Prefix` | optional | see [IPv4 prefix options](#ipv4-prefix-options) |
+| `lanIpv4Prefix` | optional | see [IPv4 prefix options](#ipv4-prefix-options) |
+
+Both rates must equal the offering's: `ONLINE-BUSINESS-1000/500` is 1000 Mbps down and
+500 Mbps up, `ONLINE-CORPORATE-200` is 200 Mbps both ways (see
+[Products and terms](#products-and-terms)). Anything else in the configuration is
+accepted and kept, as described above, and has no effect.
+
+```json
+{
+  "@type": "BROADBAND",
+  "ipUni": {
+    "egressBandwidthProfileEnvelope": { "cir": { "irValue": 1000, "irUnits": "MBPS" } },
+    "ingressBandwidthProfileEnvelope": { "cir": { "irValue": 500, "irUnits": "MBPS" } }
+  }
+}
+```
+
+### IPv4 prefix options
+
+Online-Business (`BROADBAND`) and Online-Corporate (`DIA`) accept two optional
+fields inside `product.productConfiguration` in POQ, Quote and Order requests:
+
+- `wanIpv4Prefix`: select a WAN prefix; omission selects `/30`.
+- `lanIpv4Prefix`: select a LAN prefix; omission selects no LAN option.
+
+POQ, Quote and Order responses explicitly include `wanIpv4Prefix: "/30"` when
+WAN was omitted. A selected WAN prefix is preserved; no LAN default is added.
+
+Send either field or both. A LAN-only selection also receives the default WAN
+`/30`. Availability is checked separately for LAN and WAN in the option catalogue
+and can change without an API update. For example, inside `productConfiguration`:
+
+```json
+{
+  "@type": "BROADBAND",
+  "wanIpv4Prefix": "/30",
+  "lanIpv4Prefix": "/29"
+}
+```
+
+Keep both selections the same through POQ, Quote and Order
+([the same product through the flow](#the-same-product-through-the-flow)): omission
+and an explicit `"/30"` are equivalent for WAN only. Values must use IPv4 prefix
+notation from `/0` to `/32`. Malformed values, including `null`, and use on Ethernet
+products return
+`422 invalidValue`. A valid prefix absent from the catalogue returns
+`422 referenceNotFound` during POQ or Quote. These errors identify the field with
+`propertyPath`. Order checks the agreed configuration and uses the quoted price.
+
+The charges for the selected prefixes, including the default WAN `/30`, are included
+in the item's price: a quote returns one recurring and one installation charge per
+priced item. Prices are those agreed for your account.
+
+<a id="the-five-ids"></a>
+
+### The six ids
+
+Easy to conflate, and only one of them is forbidden on an `add`:
+
+| Field | Identifies | On `add` |
+|---|---|---|
+| `…Item[].id` | your own name for this item | **required** |
+| `…ItemRelationship[].id` | another item in the same request | fine |
+| `product.productRelationship[].id` | a referenced product, e.g. an ENNI | fine |
+| `product.productOffering.id` | a catalogue entry | **required** on every Quote and Order item |
+| `product.productSpecification.id` | a category of product | POQ only, in place of the offering |
+| `product.id` | an **in-service** product | **refused** |
+
+---
+
+## Endpoints
+
+### Address validation
+
+```
+POST /geographicAddressValidation
+```
+
+Takes an address, returns the closest matches and an id for each.
+
+```json
+{
+  "provideAlternative": true,
+  "submittedGeographicAddress": {
+    "@type": "FieldedAddress",
+    "streetName": "Rue de Gibraltar", "streetNr": "18",
+    "postcode": "1624", "city": "Luxembourg", "country": "Luxembourg"
+  }
+}
+```
+
+Take `bestMatchGeographicAddress.id` and use it as a `place` on the next step.
+
+**What comes back.** `validationResult` is one of Billie's three values:
+
+| `validationResult` | Carries | Meaning |
+|---|---|---|
+| `success` | `bestMatchGeographicAddress` | the building you sent |
+| `partial` | `alternateGeographicAddress` only | no exact match; these are buildings in the same postcode whose street begins like yours. Review one before using its id |
+| `fail` | neither | no match, and no alternatives (or `provideAlternative` was not `true`) |
+
+The best match and each alternative is **our** record of the building: a
+`FieldedAddress` with `id`, `href`, and the street, number, postcode and city as we
+hold them (`RUE DE L'ETANG`, not the spelling you sent). The number is split into
+MEF's fields: `12A` is `"streetNr": "12", "streetNrSuffix": "A"`, and a building
+numbered `20-22` is `"streetNr": "20", "streetNrLast": "22"`. Your request is
+returned unchanged as `submittedGeographicAddress`. Alternatives are only offered
+when there is no best match.
+
+**How an address is matched.** Within the postcode you give, the street is compared
+without regard to case, accents, a leading street type (`Rue de`, `Avenue`, `Av.`),
+or how punctuation is written: `Rue de l'Etang`, `rue de l’étang` and
+`Rue de l Etang` are the same street. The house number must be the building's own
+(`4A` and `4a` agree; `4` does not match `4A`). Send it in `streetNr`, or split
+across `streetNrSuffix` and `streetNrLast` as MEF intends - `"streetNr": "4",
+"streetNrSuffix": "A"` is `4A`. `streetNr` may be omitted for a building that has
+none. The postcode may carry the country prefix (`L-1624`). `city` is optional;
+when given it must be the building's. `streetName`, `postcode` and `city` must be
+present.
+
+**What we refuse, with `422 invalidValue`:**
+
+| You send | `propertyPath` | Why |
+|---|---|---|
+| a `country` other than Luxembourg (`Luxembourg`, `LU`, `LUX`, `Luxemburg`, `Lëtzebuerg` are all accepted; omitted means Luxembourg) | `.../country` | we hold Luxembourg addresses only |
+| `"@type": "FormattedAddress"` | `.../@type` | we match fielded addresses; send the street, number, postcode and city as separate fields |
+| `"@type": "MEFGeographicPoint"` or `"GeographicAddressLabel"` without an `associatedGeographicAddress` | `.../@type` | we do not look addresses up by coordinates or by label |
+
+A `MEFGeographicPoint` or `GeographicAddressLabel` that carries an
+`associatedGeographicAddress` is validated by that fielded address. `@type` may be
+omitted, and is then taken to be `FieldedAddress`.
+
+**Floors, flats and rooms (units).** A building may have units: flats, offices,
+shops and technical rooms, each with its own id (the building id followed by
+`#` and seven digits, e.g. `696001023500100002#0000011`). To validate one, send the
+building's address with a `geographicSubAddress`:
+
+```json
+{
+  "provideAlternative": true,
+  "submittedGeographicAddress": {
+    "@type": "FieldedAddress",
+    "streetName": "Rue Jean Piret", "streetNr": "3",
+    "postcode": "2350", "city": "Luxembourg", "country": "Luxembourg",
+    "geographicSubAddress": {
+      "levelType": "FLOOR", "levelNumber": "3",
+      "subUnit": [{ "subUnitType": "FLAT", "subUnitNumber": "302" }]
+    }
+  }
+}
+```
+
+The building is matched first, as above; only then its units. A unit matches when
+its floor equals `levelNumber` (compared as a number, so `03` is `3`) and its
+apartment equals one of the `subUnitNumber`s, ignoring only case and spacing.
+`levelType`, `subUnitType` and `buildingName` are not compared.
+
+- **Exactly one unit matches:** `success`, and that unit is the best match, with its
+  floor and apartment in `geographicSubAddress` as we hold them.
+- **Otherwise** `partial`: the building first (you may always qualify the building
+  itself), then the units of the floor you stated, or every unit of the building
+  when you stated no floor or it has no units on that floor. With
+  `provideAlternative` not `true`, `fail`.
+
+**Apartments are matched exactly as we hold them, and not interpreted.** We hold
+each unit's designation as it is recorded for the network: often a floor-and-number
+code (`302` is floor 3, unit 02), sometimes with the label on the door (`101 (A35)`),
+sometimes a room name (`LOCAL TECHNIQUE`). Flat `2` on floor 3 does not match `302`; you receive
+the floor's units to choose from instead. Every unit is returned with
+`subUnitType: UNIT`, because we do not know whether it is a flat, a shop or a room.
+
+A unit id is used exactly like a building id: as the `place` of a POQ, Quote or
+Order, and with `GET /geographicAddress/{id}` (encode `#` as `%23` in the URL).
+A unit is qualified on its building's network.
+
+**Datacenter addresses have no units.** There, a `geographicSubAddress` is not
+matched and the datacenter building is the answer; order to the building.
+
+### Retrieve an address
+
+```
+GET /geographicAddress/{id}
+```
+
+Returns the address an id names, building or unit, exactly as validation answered
+it: the `href` on every validated address points here. A unit id's `#` is sent
+encoded, `%23`. `404 notFound` for an id we do not hold.
+
+**Address ids changed format on 13 November 2026.** An id obtained before then is
+answered `422 referenceNotFound` on a POQ; validate the address again to obtain its
+current id.
+
+---
+
+### Product Offering Qualification
+
+```
+POST /productOfferingQualification
+GET  /productOfferingQualification/{id}
+GET  /productOfferingQualification?externalId=&limit=&offset=
+```
+
+Asks whether we can deliver a product at a location. Each item is answered
+independently with a `serviceabilityConfidence`:
+
+| Value | Meaning |
+|---|---|
+| `green` | serviceable |
+| `yellow` | probably serviceable, subject to a feasibility check |
+| `red` | not automatically serviceable — contact us for manual verification |
+
+A successful `POST` returns **`201 Created`**.
+
+**Installation interval.** A green or yellow item carries an `installationInterval`
+of **40 working days** (`"units": "businessDays"`), the same for every product. Read
+both `amount` and `units`.
+
+**A red item promises nothing.** It carries no `installationInterval`, and
+`subjectToFeasibilityCheck` is `false`: no check is scheduled on our side. Its
+`serviceabilityConfidenceReason` asks you to contact us by email for manual
+verification; our address is in `relatedContactInformation` on the same response.
+
+**Handover capacity is not checked.** For an Access E-Line we confirm that the ENNI
+you name exists and is assigned to your API key. We do not check its remaining
+capacity; managing the aggregate carried over your handover is yours.
+
+<a id="s-vlans-on-the-enni"></a>
+
+**S-VLANs on the ENNI.** An Access E-Line POQ must name the S-VLAN in
+`enniEp.ovcEndPointMap.ovcEndPointMapFormE`, and it must be free on that ENNI and
+between 2 and 4094. This is our rule rather than MEF's, which requires the S-VLAN
+only on the order (see [Where we are narrower than MEF](#where-we-are-narrower-than-mef)).
+
+Billie's schema spells the list `EndPointMapFormE`, without `ovc`; we accept either
+spelling, but not both in one request (`422 invalidValue`). The examples use
+`ovcEndPointMapFormE`. Whichever you choose, use it at every step: the quote and order
+are compared with the POQ.
+
+- If the list is absent or empty, the POQ is refused with `422 missingProperty`.
+  Your quote and order must carry the same S-VLAN as the POQ, so it cannot be added
+  later.
+- If it is already in use, the POQ is refused with `422 invalidValue`. The message
+  lists free S-VLANs to choose from, and `propertyPath` points to the id.
+- Two items of one request may not ask for the same S-VLAN on the same ENNI.
+- A POQ does not hold the S-VLAN for you. It is checked against the S-VLANs in use
+  at the time you ask; it becomes yours when the service is delivered.
+
+
+**Two ways to ask.** Name a `productOffering.id` from our catalogue, or name a
+`productSpecification.id` and let us answer with the offering that fits — MEF's
+*specification mode*, and the right choice when you want to know what we would sell you
+rather than whether a specific SKU is available. Specification mode is currently
+supported for Connect-Ethernet (see
+[Connect-Ethernet integration](#connect-ethernet-integration)); Online-Business and
+Online-Corporate requests must name a product offering. The offering we choose comes
+back on the answer, and that is what you quote against.
+
+An item may inherit another item's location through
+`qualificationItemRelationship: UNI_REFERENCE`, which is how a connection between two
+ends is described without repeating the address.
+
+---
+
+### Quote
+
+```
+POST /quote
+GET  /quote/{id}
+GET  /quote?externalId=&limit=&offset=
+```
+
+Prices what a POQ said is serviceable. `productOfferingQualificationItem` on a quote
+item links back to the qualification — both halves, `productOfferingQualificationId`
+and `id`, because one qualification can answer several products.
+
+**Firm or budgetary** (`buyerRequestedQuoteLevel`, required):
+
+| | `firm` | `budgetary` |
+|---|---|---|
+| What it is | a committed price you can order | an indication of price, to plan or negotiate with |
+| `productOfferingQualificationItem` on every item | **required** (`422 missingProperty` if absent) | optional |
+| `quoteLevel` in the answer | `firm`, or `firmSubjectToFeasibilityCheck`; **absent** when the quote is `unableToProvide` | `budgetary`, in every state |
+| `state` in the answer | `approved.orderable` | `answered` |
+| Can be ordered | yes | **no**: request a firm quote to order |
+
+**What the POQ answered decides what the quote promises,** item by item:
+
+| POQ item | Quote item (firm) |
+|---|---|
+| `green` | priced, `approved.orderable`; level `firm` |
+| `yellow`, or `subjectToFeasibilityCheck: true` | priced, `approved.orderable`, `subjectToFeasibilityCheck: true`; level `firmSubjectToFeasibilityCheck` |
+| `red` | `unableToProvide`: no price, no installation interval; `terminationError` says why |
+
+The quote's `quoteLevel` is that of its least committed item. If any item is
+`unableToProvide`, so is the quote, and it cannot be ordered; qualify again, or quote
+only the items that can be provided. A budgetary quote naming a `red` POQ item is
+also `unableToProvide`.
+
+**A quote we cannot provide says why.** A firm quote in `unableToProvide` has no
+`quoteLevel`: it commits to nothing (MEF 80, Table 30); `buyerRequestedQuoteLevel`
+still echoes what you asked. Each item we cannot provide carries one
+`terminationError` entry, with `code` `otherIssue` and a `propertyPath` pointing at
+its `productOfferingQualificationItem`, and the quote's `stateChange` reason names
+those items.
+
+**A POQ supports a quote until its `guaranteedUntilDate`.** A quote naming a POQ item
+past that date is refused with `422 invalidValue` on
+`productOfferingQualificationId`; qualify again.
+
+**Every item needs an install location:** `product.place`, or for an Access E-Line its
+UNI's. An item with neither is refused with `422 missingProperty` on
+`/quoteItem/{n}/product/place`.
+
+Each item must describe the product its POQ item qualified: see
+[the same product through the flow](#the-same-product-through-the-flow).
+
+The answer carries, per item, a `quoteItemPrice` (non-recurring and recurring),
+`quoteItemTerm`, and an installation interval of 40 working days, the same interval
+the POQ states (none of these on an `unableToProvide` item). A successful `POST`
+returns **`201 Created`** - also when the answer is `unableToProvide`: the quote exists,
+and says what we cannot provide.
+
+**A quote is valid for 90 days.** The quote carries a `validFor` window, and an order
+placed after `validFor.endDateTime` is refused with `422 invalidValue` on the quote
+reference; request a new quote. The quote's `state` is not changed when the window
+closes - it continues to read `approved.orderable` - so check the date, not only the
+state. A quote issued earlier keeps the window printed on it.
+
+**Every quote item names its offering.** `product.productOffering.id` is required on
+each item, including the UNI; use the ids the POQ answer returned. A quote item that
+names only a `productSpecification` is refused with `422 missingProperty`.
+
+**A quote item comes back under the id you gave it.** We do not rename items.
+
+**Some items are delivered but not charged.** A UNI port supplied with an Access E-Line
+is priced as part of the connection, so its `quoteItemPrice` is an empty array.
+This means no separate charge is quoted for the port, rather than a zero-priced
+standalone product.
+
+The port's offering is `CONNECT-ETHERNET-UNI`. It carries no rate, because a UNI item
+states none — the bandwidth belongs to the Access E-Line that terminates on it, and
+that is the item the price is on. Name it on the UNI quote item; the POQ answer returns
+it, so you can take it from there rather than hard-coding it. Any other offering id on
+a UNI item is refused with `422 referenceNotFound`.
+
+**One Access E-Line per UNI.** Each Access E-Line names the UNI it terminates on, each
+UNI carries exactly one Access E-Line, and a UNI is not quoted without one. A second
+connection needs a second UNI in the same quote. Item ids must be unique within the
+quote.
+
+**One class of service.** We supply a single Ethernet service level, named `Basic`.
+Wherever a Connect-Ethernet configuration names a class of service -
+`listOfClassOfServiceNames`, or `classOfServiceName` on a bandwidth profile - it must
+be `Basic`; any other name is refused with `422 invalidValue`. This applies to POQ and
+Quote alike.
+
+---
+
+### Decline a quote
+
+```
+POST /rejectQuote
+```
+
+```json
+{ "quoteId": "Quote_...", "reason": "sourced elsewhere" }
+```
+
+Moves an orderable quote to `declined`. `reason` is optional. The response is the same
+shape as the request. This operation accepts POST only; unsupported methods return
+`501 notImplemented`.
+
+**The endpoint is named `rejectQuote` and the state is `declined`** — that is not a
+mistake on either side. MEF 80 defines one operation, *Cancel or Decline Quote*, and the
+API splits it by name; this is the Decline half. `rejected` in MEF is a seller-side
+validation outcome on the deferred flow, which we do not serve.
+
+`POST /cancelQuote` is **not served**: MEF 80 allows `cancelled` only from `inProgress`,
+and a synchronous quote never passes through that state.
+
+#### Quote states
+
+| State | How it is reached |
+|---|---|
+| `approved.orderable` | we answered your quote request |
+| `declined` | you called `POST /rejectQuote` |
+| `accepted` | **you placed an order against it** |
+| `expired` | refused for ordering. The state is not set automatically; a quote past `validFor.endDateTime` is refused on its date |
+
+`accepted`, `declined` and `expired` are final. An accepted quote cannot be declined and
+cannot be ordered a second time.
+
+---
+
+### Product Order
+
+```
+POST /productOrder
+GET  /productOrder/{id}
+GET  /productOrder?externalId=&limit=&offset=
+```
+
+Orders one or more items of a quote. `MEFQuoteItemRef` names **one** quote item, so a
+two-item quote needs two order items. A successful `POST` returns **`201 Created`**.
+
+Every order item names its `product.productOffering.id` - the offering of the quote
+item it orders - or is refused with `422 missingProperty`. Order item ids must be
+unique, and a quote item can be ordered once: two order items naming the same quote
+item are refused.
+
+**An Access E-Line and its UNI are ordered together.** Ordering either without the
+other is refused with `422 invalidValue`.
+
+**Placing an order accepts its quote** — MEF 80: *"The ACCEPTED state is set by the
+Seller. It is triggered by a Product Order."* The order and the acceptance are written
+together; neither can happen without the other.
+
+Each item must describe the product its quote item priced, which is also checked
+against that item's POQ item: see
+[the same product through the flow](#the-same-product-through-the-flow).
+
+Only a quote in `approved.orderable`, and still inside its `validFor` window, may be
+ordered. Placing the Order moves it to
+`accepted`, so each quote may be used once. Other states, including `accepted`,
+`declined` and `inProgress`, return `422 invalidValue` on the quote reference.
+The state check and Order writes are enforced in one transaction, including when
+Orders arrive concurrently. Request a new quote for another order.
+
+#### Order states
+
+An order is answered `acknowledged`, and Cegecom moves it from there; a buyer cannot
+set it. The usual path is `acknowledged` -> `inProgress` -> `completed`.
+
+| State | Meaning | Final |
+|---|---|---|
+| `acknowledged` | received and accepted for processing; nothing delivered yet | |
+| `inProgress` | being delivered. A delay is explained in the latest `stateChange` entry's `changeReason`; the state stays `inProgress` | |
+| `held.assessingCharge` | paused while an additional charge is assessed | |
+| `partial` | some items delivered and others not | |
+| `completed` | delivered | yes |
+| `failed` | could not be delivered | yes |
+| `rejected` | not accepted for delivery | yes |
+| `cancelled` | cancelled before delivery | yes |
+
+There are no notifications: retrieve the order with `GET /productOrder/{id}` to follow
+it. Delivery takes weeks (the quote states the installation interval), so checking
+each open order a few times a day is enough. Read `state` and `stateChange`; an HTTP
+`200` only means the read succeeded. Each item's state follows the order's
+(`held.assessingCharge` shows as `held` on an item), except in `partial`, where every
+item keeps its own.
+
+---
+
+### Product catalogue
+
+```
+GET /productOffering
+```
+
+Lists every offering **you** can quote, with what you need to build a request for it.
+No prices: those come from a quote. This is a **Cegecom extension**, not part of MEF
+Billie, which defines no catalogue API.
+
+The list is read live from the catalogue Quote prices from, and is specific to your
+API key: an offering, contract term or option appears only if a quote for it would be
+accepted for you. One call returns the whole list; there is no `/{id}`, filter or
+pagination. A failure to read the catalogue is `500 internalError`, never an empty
+list.
+
+```json
+[
+  {
+    "id": "CONNECT-ETHERNET-300",
+    "name": "Connect-Ethernet",
+    "productConfigurationType": {
+      "poq": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:poq",
+      "quote": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:quote",
+      "order": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:order"
+    },
+    "bandwidth": { "downMbps": 300, "upMbps": 300 },
+    "terms": ["12", "36"],
+    "soldSeparately": true
+  },
+  {
+    "id": "CONNECT-ETHERNET-UNI",
+    "name": "Connect-Ethernet UNI",
+    "productConfigurationType": {
+      "poq": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:poq",
+      "quote": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:quote",
+      "order": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:order"
+    },
+    "soldSeparately": false
+  },
+  {
+    "id": "ONLINE-CORPORATE-200",
+    "name": "Online-Corporate",
+    "productConfigurationType": "DIA",
+    "bandwidth": { "downMbps": 200, "upMbps": 200 },
+    "terms": ["12", "36"],
+    "soldSeparately": true,
+    "options": [
+      { "id": "WAN-PREFIX-29", "field": "wanIpv4Prefix", "type": "WAN", "prefix": "/29" },
+      { "id": "WAN-PREFIX-30", "field": "wanIpv4Prefix", "type": "WAN", "prefix": "/30", "default": true },
+      { "id": "LAN-PREFIX-29", "field": "lanIpv4Prefix", "type": "LAN", "prefix": "/29" }
+    ]
+  }
+]
+```
+
+| Field | Use it as |
+|---|---|
+| `id` | `product.productOffering.id` |
+| `productConfigurationType` | `product.productConfiguration.@type`. For Connect-Ethernet, the URN for the endpoint you are calling - each endpoint accepts only its own |
+| `bandwidth` | the rates your request must state, in Mbps |
+| `terms` | the contract terms, in months, you can quote |
+| `soldSeparately` | `false` for the UNI: quote and order it together with an Access E-Line, never alone. It carries no term or bandwidth |
+| `options` | Online-Business and Online-Corporate only. Put `prefix` in the property `field` names. The option marked `default` is what you get when you state no WAN prefix |
+
+---
+
 ## Errors
 
 Service-generated errors carry `code`, `message` and `reason`. A `422` body **is a
@@ -2556,35 +2697,6 @@ An empty listing is `200 []`, not a 404: the collection exists and is empty.
 
 ---
 
-## Products and terms
-
-The catalogue decides what is sold, and it is keyed on `(offering, term)`:
-
-| Offering | Product | `@type` |
-|---|---|---|
-| `ONLINE-BUSINESS-*` | Online-Business | `BROADBAND` |
-| `ONLINE-CORPORATE-*` | Online-Corporate | `DIA` |
-| `CONNECT-ETHERNET-*` | Connect-Ethernet, as an Access E-Line | the Access E-Line URN |
-| `CONNECT-ETHERNET-UNI` | Operator UNI port, supplied with the connection and not charged | the Operator UNI URN |
-
-An offering is found only under its own product: an `ONLINE-BUSINESS-*` id on a `DIA`
-item is `422 referenceNotFound`.
-
-The number in the name is the rate in Mbps, and the bandwidth you state must match it.
-State it with `irUnits` in MEF's spelling, upper case: `MBPS` (also `BPS`, `KBPS`,
-`GBPS`, `TBPS`). Any other spelling, `mbps` included, is `422 invalidValue`.
-`ONLINE-BUSINESS-1000/500` is asymmetric — 1000 down, 500 up; the others are symmetric.
-The contract terms each offering can be quoted for are listed by
-[`GET /productOffering`](#product-catalogue); they can change without an API release.
-
-Asking for a term an offering does not have is `422 referenceNotFound`, and the message
-names the terms it does have.
-
-The table explains the naming; [`GET /productOffering`](#product-catalogue) is the
-authoritative list of the offerings, terms and options you can quote.
-
----
-
 ## Where we are narrower than MEF
 
 A seller may serve less than the specification allows. These are ours, and each is a
@@ -2600,6 +2712,7 @@ decision rather than a gap:
 | **One Access E-Line per UNI** | an additional service needs another UNI |
 | **`productOffering.id` on every Quote and Order item** | MEF leaves it optional; we price and provision by offering, so the buyer states which one |
 | **The only class of service is `Basic`** | we supply one Ethernet service level |
+| **The ENNI S-VLAN is required from the POQ on** | MEF requires it only on the order. The quote and order must match the POQ, so an S-VLAN left out of the POQ could never be added, and we check it is free when you qualify. See [S-VLANs on the ENNI](#s-vlans-on-the-enni) |
 | **An order is refused after its quote's `validFor.endDateTime`** | a quote is a price for 90 days |
 | **No `POST /cancelQuote`** | unreachable for a synchronous seller — see [Decline a quote](#decline-a-quote) |
 
@@ -2632,14 +2745,14 @@ of this API acts on them.
 
 **Reviewed against the current implementation on 30 November 2026.** The request
 examples are checked with the request validators; they are not promises of
-serviceability or price. The Broadband and Carrier Ethernet worked flows, retrieval,
+serviceability or price. The Online-Business and Connect-Ethernet worked flows, retrieval,
 `externalId` filters and quote decline were run against the staging API on 26 and 30
 November 2026, and the example responses come from those runs, with ids, S-VLANs and
-amounts replaced. Carrier Ethernet was tested with an authorised test ENNI; use your
+amounts replaced. Connect-Ethernet was tested with an authorised test ENNI; use your
 own assigned handover reference when integrating.
 
-Values in angle brackets, such as `<ADDRESS_ID>`, are placeholders: replace them,
-brackets included. Every other value in a request example is one of two kinds.
+Apart from the placeholders in angle brackets, every value in a request example is
+one of two kinds.
 
 **Examples you may change.** Choose values that match the service agreed with Cegecom:
 
@@ -2653,7 +2766,7 @@ brackets included. Every other value in a request example is one of two kinds.
 - the product choices: bandwidths (`irValue`), the contract term
   (`requestedQuoteItemTerm.duration.amount`, in months) and the IPv4 prefixes, within
   what [`GET /productOffering`](#product-catalogue) lists for you
-- for Carrier Ethernet: the CE-VLAN (`ovcEndPointMapFormU`), the ENNI S-VLAN
+- for Connect-Ethernet: the CE-VLAN (`ovcEndPointMapFormU`), the ENNI S-VLAN
   (`ovcEndPointMapFormE`), the physical link (`listofPhysicalLinks`), and
   `envelopeId`, which is kept and returned but not acted on
 
@@ -2663,10 +2776,14 @@ brackets included. Every other value in a request example is one of two kinds.
 - `instantSyncQualification` and `instantSyncQuote`: `true`
 - `irUnits`: `MBPS`, in upper case (or another unit MEF spells this way; see
   [Products and terms](#products-and-terms))
-- the term's `units`: `calendarMonths`
-- `@type`: the product type or URN for the endpoint you call, `FieldedAddress` for an
-  address, and `GeographicAddressRef` or `GeographicSiteRef` for a `place` (both are
-  accepted)
+- the term's `units`: `calendarMonths`. Any other unit is refused with
+  `422 invalidValue`; terms are sold in whole months
+- `@type` of the product: `BROADBAND` or `DIA` for the internet products; for
+  Connect-Ethernet, the URN ending in the endpoint you call (`:poq`, `:quote`,
+  `:order`). See [Products and terms](#products-and-terms)
+- `@type` elsewhere: `FieldedAddress` for an address, and `GeographicAddressRef` or
+  `GeographicSiteRef` for a `place`. Both are accepted, but use the same one at every
+  step: the `place` is compared like the rest of the product
 - the roles: `INSTALL_LOCATION` for a `place`; `productOrderContact` on at least one
   order contact (required); `buyerContactInformation`, MEF's role for your contact,
   on a POQ or quote contact
@@ -2693,6 +2810,21 @@ production. It is dated with the day it reaches production.
 **Integrated before November 2026?** Every entry from 4 November 2026 onwards applies
 to you. Above all: **address ids issued before 13 November 2026 no longer work.**
 Validate each saved address again and store the id returned.
+
+### Upcoming - Breaking - on staging, not yet in production
+
+| Change | Before | Now |
+|---|---|---|
+| A Connect-Ethernet `@type` of `ACCESS_ELINE` or `OPERATOR_UNI` | accepted as if it were the MEF URN | `422 invalidValue` on `productConfiguration/@type`; the message gives the URN to send for that endpoint |
+| A contract term in a unit other than `calendarMonths` (quote `requestedQuoteItemTerm`, order `requestedItemTerm`) | the amount read as months whatever the unit: 36 `calendarDays` was priced as 36 months | `422 invalidValue` on `duration/units`. A term with no `units` is still read as months |
+| `quoteLevel` of a firm quote in `unableToProvide` | the level you asked for, `firm` | absent, as MEF 80 asks of a firm quote in that state. `buyerRequestedQuoteLevel` is unchanged; a budgetary quote keeps `budgetary` |
+
+### Upcoming - Additive - on staging, not yet in production
+
+| Change | Before | Now |
+|---|---|---|
+| The ENNI S-VLAN in Billie's spelling, `enniEp.ovcEndPointMap.EndPointMapFormE` | refused with `422 missingProperty`, as if no S-VLAN were named | accepted like `ovcEndPointMapFormE`. Sending both is `422 invalidValue` |
+| Why a quote item is `unableToProvide` | `terminationError: []`, and the quote's `stateChange` reason read "Quote processing completed successfully." | one `terminationError` entry on each such item (`code` `otherIssue`, `propertyPath` to its POQ reference), and a `stateChange` reason naming the items |
 
 ### 30 November 2026 - Breaking
 
