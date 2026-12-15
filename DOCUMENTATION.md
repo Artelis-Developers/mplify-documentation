@@ -1,36 +1,47 @@
 # Cegecom MEF LSO Sonata (Billie) API
 
-**Last updated:** 30 November 2026
+**Last updated:** 15 December 2026
 
-Serviceability, quoting and ordering for Carrier Ethernet and internet access, to the
-**MEF LSO Sonata Billie** release.
+Serviceability, quoting and ordering for Connect-Ethernet (Carrier Ethernet) and
+internet access, to the **MEF LSO Sonata Billie** release.
 
-This is the reference for buyers integrating with us. **Reviewed against the current
-implementation on 30 November 2026.** Examples use illustrative values and are
-checked with the request validators; they are not promises of serviceability or price.
-The Broadband and Carrier Ethernet worked flows, retrieval, `externalId` filters and
-quote decline were also run against the staging API on **26 and 30 November 2026**,
-and the example responses are from those runs.
-Carrier Ethernet was tested with an authorised test ENNI; use your own assigned
-handover reference when integrating.
+This is the reference for buyers integrating with us. In every example, a value in
+angle brackets, such as `<ADDRESS_ID>`, is a **placeholder**: replace it, brackets
+included, with your own value. See [About this document](#about-this-document) for
+how the examples were checked.
 
-**Latest change:** 30 November 2026 (Breaking), an offering id of the other internet product is refused as not found for the item's `@type` - see [Changelog](#changelog).
+**Latest change:** 15 December 2026 (Breaking), Connect-Ethernet `@type` must be the MEF URN, contract terms must be in `calendarMonths`, and a firm quote we cannot provide has no `quoteLevel` - see [Changelog](#changelog).
 
-Cegecom supplies your environment URL, credentials and handover references; the
-offerings you can quote are listed by [`GET /productOffering`](#product-catalogue).
-Confirm availability in your assigned environment before going live.
+New here? Read the **Getting started** list under [Contents](#contents) in order: it
+takes you from the products we sell to a placed order. The
+[Reference](#what-we-require-of-a-request) sections after it are for looking things up.
 
 ---
 
 ## Contents
 
+**Getting started** - read these in order the first time:
+
 - [What this API is](#what-this-api-is)
+- [Products and terms](#products-and-terms)
 - [The flow](#the-flow)
+- [Before you start](#before-you-start)
 - [Base URL and authentication](#base-url-and-authentication)
+- [Worked integration example](#worked-integration-example): Online-Business and
+  Online-Corporate, step by step
+- [Connect-Ethernet integration](#connect-ethernet-integration): step by step
+  - [Connect-Ethernet quote](#connect-ethernet-quote)
+  - [Connect-Ethernet order](#connect-ethernet-order)
+- [Retrieval and filtering](#retrieval-and-filtering)
+  - [Recovering after a timeout](#recovering-after-a-timeout)
+
+**Reference** - look things up here:
+
 - [What we require of a request](#what-we-require-of-a-request)
   - [The MEF specification and optional fields](#the-mef-specification-and-optional-fields)
   - [Internet product configuration](#internet-product-configuration)
   - [IPv4 prefix options](#ipv4-prefix-options)
+  - [The six ids](#the-six-ids)
 - [Endpoints](#endpoints)
   - [Address validation](#address-validation)
   - [Retrieve an address](#retrieve-an-address)
@@ -39,13 +50,10 @@ Confirm availability in your assigned environment before going live.
   - [Decline a quote](#decline-a-quote)
   - [Product Order](#product-order)
   - [Product catalogue](#product-catalogue)
-- [Worked integration example](#worked-integration-example)
-- [Retrieval and filtering](#retrieval-and-filtering)
-- [Carrier Ethernet integration](#carrier-ethernet-integration)
 - [Errors](#errors)
-- [Products and terms](#products-and-terms)
 - [Where we are narrower than MEF](#where-we-are-narrower-than-mef)
 - [Not yet implemented](#not-yet-implemented)
+- [About this document](#about-this-document)
 - [Changelog](#changelog)
 
 ---
@@ -68,6 +76,55 @@ are not served; see [Where we are narrower than MEF](#where-we-are-narrower-than
 
 ---
 
+## Products and terms
+
+We sell three products:
+
+| Product | What it is | Delivered over |
+|---|---|---|
+| **Online-Business** | internet access, with a download rate and a lower upload rate (for example 1000/500 Mbps) | shared access |
+| **Online-Corporate** | internet access, with one rate in both directions | Cegecom fibre where it reaches the address, otherwise shared access |
+| **Connect-Ethernet** | a point-to-point Ethernet connection from your end customer's site to your own network, handed over on your ENNI | Cegecom fibre |
+
+Online-Business and Online-Corporate are the **internet products**; Connect-Ethernet is
+our **Carrier Ethernet** product. MEF models Connect-Ethernet as two parts, an
+**Access E-Line** (the connection) and an **Operator UNI** (the port at the customer's
+site), and you send both: see [Connect-Ethernet integration](#connect-ethernet-integration).
+
+**Names in requests.** This document calls each product by its name above. In a
+request, the product is chosen by `productConfiguration.@type` and
+`productOffering.id`:
+
+| Product | Offering ids | `@type` |
+|---|---|---|
+| Online-Business | `ONLINE-BUSINESS-*` | `BROADBAND` |
+| Online-Corporate | `ONLINE-CORPORATE-*` | `DIA` |
+| Connect-Ethernet, the Access E-Line | `CONNECT-ETHERNET-*` | the Access E-Line URN, e.g. `urn:mef:lso:spec:sonata:access-eline:v2.0.0:poq` |
+| Connect-Ethernet, the Operator UNI | `CONNECT-ETHERNET-UNI`: supplied with the connection and not charged | the Operator UNI URN, e.g. `urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:poq` |
+
+For Connect-Ethernet, `@type` must be the URN, ending in the endpoint you call
+(`:poq`, `:quote` or `:order`). Our internal names `ACCESS_ELINE` and `OPERATOR_UNI`
+are refused with `422 invalidValue`, and the message gives the URN to send.
+
+The catalogue decides what is sold, and it is keyed on `(offering, term)`. An offering
+is found only under its own product: an `ONLINE-BUSINESS-*` id on a `DIA` item is
+`422 referenceNotFound`.
+
+The number in the name is the rate in Mbps, and the bandwidth you state must match it.
+State it with `irUnits` in MEF's spelling, upper case: `MBPS` (also `BPS`, `KBPS`,
+`GBPS`, `TBPS`). Any other spelling, `mbps` included, is `422 invalidValue`.
+`ONLINE-BUSINESS-1000/500` is asymmetric — 1000 down, 500 up; the others are symmetric.
+The contract terms each offering can be quoted for are listed by
+[`GET /productOffering`](#product-catalogue); they can change without an API release.
+
+Asking for a term an offering does not have is `422 referenceNotFound`, and the message
+names the terms it does have.
+
+The table explains the naming; [`GET /productOffering`](#product-catalogue) is the
+authoritative list of the offerings, terms and options you can quote.
+
+---
+
 ## The flow
 
 ```
@@ -85,6 +142,24 @@ is refused rather than accepted and reconciled later.
 back on the next step. You may also set your own `externalId` on POQ, Quote and Order; it is
 optional, we store it, and you can filter listings by it. It is *not* an identifier we
 resolve — `GET /quote/{id}` wants our id.
+
+---
+
+## Before you start
+
+You need these from Cegecom before your first request:
+
+| What | Used for |
+|---|---|
+| your environment: staging for integration and testing, main for production | the [base URL](#base-url-and-authentication) |
+| an API key for that environment | the `x-api-key` header on every request |
+| the products, terms and options agreed for your account | they appear in [`GET /productOffering`](#product-catalogue) once set up |
+| **Connect-Ethernet only:** your ENNI reference, assigned to your API key | `<ENNI_ID>` in every Connect-Ethernet request |
+| **Connect-Ethernet only:** the S-VLANs and the UNI's physical link to use | the [Connect-Ethernet configuration](#connect-ethernet-integration) |
+
+Then start with the [worked integration example](#worked-integration-example), or, for
+Connect-Ethernet, with [Connect-Ethernet integration](#connect-ethernet-integration).
+Each step there links to the reference sections further down when you need detail.
 
 ---
 
@@ -114,6 +189,1844 @@ and logs. Use the same buyer credentials throughout a linked flow.
 A missing or unknown key is rejected with HTTP 403 and the body
 `{"message": "Forbidden"}`. That answer comes from the gateway in front of the service,
 so it does not have the shape described under [Errors](#errors).
+
+---
+
+## Worked integration example
+
+This example requests Online-Business at 1000 Mbps down / 500 Mbps up for 12 months.
+
+**For Online-Corporate, follow the same steps** with three changes to every item's
+`product`, in the POQ, the quote and the order alike:
+
+| | Online-Business (this example) | Online-Corporate |
+|---|---|---|
+| `productConfiguration.@type` | `BROADBAND` | `DIA` |
+| `productOffering.id` | `ONLINE-BUSINESS-1000/500`: download / upload | `ONLINE-CORPORATE-200`: one rate, both directions |
+| egress and ingress `irValue` | `1000` and `500` | both `200` |
+
+Everything else, the IPv4 prefix options included, is the same. Take the offering ids
+and terms from [`GET /productOffering`](#product-catalogue).
+Confirm the offering and term with Cegecom; an example does not establish that a
+product is available at your address. Requests and responses are illustrative: the
+responses were captured on staging, with ids, S-VLANs and amounts replaced.
+
+**Placeholders are in angle brackets.** Replace each one, brackets included, with the
+value from your own flow before you send the request; none of them is a value to
+send as written:
+
+| Placeholder | Replace with |
+|---|---|
+| `<host>`, `<stage>` | your environment's host and stage |
+| `<ADDRESS_ID>` | `bestMatchGeographicAddress.id` from step 1 |
+| `<POQ_ID>` | the top-level `id` of the POQ response in step 2 |
+| `<QUOTE_ID>` | the top-level `id` of the quote response in step 3 |
+| `<ORDER_ID>` | the top-level `id` of the order response in step 4 |
+
+For example, `"id": "<ADDRESS_ID>"` becomes `"id": "696001016240100010"`. Treat
+returned ids as opaque strings and send them back exactly as received. In the example
+responses, these placeholders stand where your own ids will appear.
+
+The other values are either examples you may change, such as the address, the contact
+details (use your own), the item ids and the `externalId`, or fixed values to send as
+shown, such as `@type` and `action`: see
+[About this document](#about-this-document) for the full list. An `externalId`
+must be new for each POQ, quote or order you create, so change it before repeating a
+step.
+
+**Item ids are yours.** The examples name each step's item after its step
+(`poq-item-1`, `quote-item-1`, `order-item-1`) to show which item a reference points
+at. You may choose any ids, as long as each reference repeats the id of the item it
+names.
+
+The shell commands below use Bash and `curl`. `$POQ_ID`, `$QUOTE_ID` and `$ORDER_ID`
+in them are shell variables: set them to the returned ids, for example
+`POQ_ID="<the returned POQ id>"`. They are not substituted into the JSON files;
+replace the placeholders in each file yourself. Set your assigned URL and API key:
+
+```bash
+BASE="https://<host>/<stage>/billie"
+KEY="<your API key value>"
+```
+
+### 1. Validate the address
+
+Save this as `address-request.json`, replacing the address with the installation
+address you want to validate:
+
+```json
+{
+  "provideAlternative": true,
+  "submittedGeographicAddress": {
+    "@type": "FieldedAddress",
+    "streetName": "Rue de Gibraltar",
+    "streetNr": "18",
+    "postcode": "1624",
+    "city": "Luxembourg",
+    "country": "Luxembourg"
+  }
+}
+```
+
+```bash
+curl -sS -X POST "$BASE/geographicAddressValidation" \
+  -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  --data-binary @address-request.json
+```
+
+For `validationResult: "success"`, copy `bestMatchGeographicAddress.id` to
+`<ADDRESS_ID>`. The response:
+
+```json
+{
+  "validationResult": "success",
+  "provideAlternative": true,
+  "submittedGeographicAddress": {
+    "@type": "FieldedAddress",
+    "streetName": "Rue de Gibraltar",
+    "streetNr": "18",
+    "postcode": "1624",
+    "city": "Luxembourg",
+    "country": "Luxembourg"
+  },
+  "bestMatchGeographicAddress": {
+    "@type": "FieldedAddress",
+    "id": "<ADDRESS_ID>",
+    "href": "https://<host>/<stage>/billie/geographicAddress/<ADDRESS_ID>",
+    "streetName": "RUE DE GIBRALTAR",
+    "streetNr": "18",
+    "postcode": "1624",
+    "city": "LUXEMBOURG",
+    "country": "Luxembourg",
+    "hasPublicSite": false,
+    "allowsNewSite": true
+  },
+  "alternateGeographicAddress": []
+}
+```
+
+An HTTP 200 alone does not mean the address matched. Check `validationResult`:
+`partial` means no match but alternatives in `alternateGeographicAddress` - review
+one before using its id; `fail` means neither, and there is no id to continue with.
+
+**For a flat, office or room** rather than the whole building, add its floor and
+apartment to `submittedGeographicAddress`:
+
+```json
+{
+  "geographicSubAddress": {
+    "levelType": "FLOOR", "levelNumber": "3",
+    "subUnit": [{ "subUnitType": "FLAT", "subUnitNumber": "302" }]
+  }
+}
+```
+
+A `success` then names the unit, e.g. `696001023500100002#0000011`. Use that id as
+`<ADDRESS_ID>` in every step below, exactly as a building id. A `partial` lists the
+building and its units on that floor: choose one. See
+[Floors, flats and rooms](#address-validation) for how units are matched.
+
+### 2. Qualify the product
+
+Save this as `poq-request.json`, replacing `<ADDRESS_ID>`:
+
+```json
+{
+  "externalId": "buyer-demo-poq-001",
+  "instantSyncQualification": true,
+  "provideAlternative": false,
+  "relatedContactInformation": [
+    {
+      "number": "+352123456789",
+      "emailAddress": "integration@example.com",
+      "role": "buyerContactInformation",
+      "name": "Integration Contact"
+    }
+  ],
+  "productOfferingQualificationItem": [
+    {
+      "id": "poq-item-1",
+      "action": "add",
+      "product": {
+        "productOffering": {
+          "id": "ONLINE-BUSINESS-1000/500"
+        },
+        "productConfiguration": {
+          "@type": "BROADBAND",
+          "ipUni": {
+            "egressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 1000,
+                "irUnits": "MBPS"
+              }
+            },
+            "ingressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 500,
+                "irUnits": "MBPS"
+              }
+            }
+          }
+        },
+        "place": [
+          {
+            "role": "INSTALL_LOCATION",
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef"
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+```bash
+curl -sS -X POST "$BASE/productOfferingQualification" \
+  -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  --data-binary @poq-request.json
+```
+
+Use the top-level response `id` as `<POQ_ID>`, and keep the item id `poq-item-1`: the
+quote names both.
+Check the item's `serviceabilityConfidence`, `subjectToFeasibilityCheck` and
+`installationInterval`. Read both `amount` and `units`; do not assume the interval
+is always expressed in days. A completed POQ (`done.ready`) means the assessment
+is finished; it does not mean every item is green. Discuss yellow results with
+Cegecom before committing to delivery. A red result is not a serviceable offering and
+carries no `installationInterval`; contact Cegecom for manual verification.
+
+Our seller contact is added to `relatedContactInformation`, and `wanIpv4Prefix: "/30"`
+to the configuration because no WAN prefix was asked for. `guaranteedUntilDate` is
+how long a quote may rely on this answer.
+
+<details>
+<summary>Example response (<code>201 Created</code>)</summary>
+
+```json
+{
+  "externalId": "buyer-demo-poq-001",
+  "instantSyncQualification": true,
+  "relatedContactInformation": [
+    {
+      "number": "+352123456789",
+      "emailAddress": "integration@example.com",
+      "role": "buyerContactInformation",
+      "name": "Integration Contact"
+    },
+    {
+      "number": "+352264991",
+      "emailAddress": "sales@cegecom.lu",
+      "role": "sellerContactInformation",
+      "organization": "Cegecom",
+      "name": "Cegecom Sales",
+      "postalAddress": {
+        "@type": "FieldedAddress",
+        "role": "postalAddress",
+        "streetName": "Rue Jean Piret",
+        "streetNr": "3",
+        "postcode": "2350",
+        "locality": "Gasperich",
+        "city": "Luxembourg",
+        "country": "Luxembourg"
+      }
+    }
+  ],
+  "provideAlternative": false,
+  "productOfferingQualificationItem": [
+    {
+      "id": "poq-item-1",
+      "action": "add",
+      "state": "done.ready",
+      "serviceabilityConfidence": "green",
+      "serviceabilityConfidenceReason": "Serviceable (bitstream profile available)",
+      "subjectToFeasibilityCheck": false,
+      "stateChange": [
+        {
+          "changeReason": "POQ item processing completed.",
+          "changeDate": "2026-11-30T13:07:18.228495+00:00",
+          "state": "done.ready"
+        }
+      ],
+      "product": {
+        "productOffering": {
+          "id": "ONLINE-BUSINESS-1000/500"
+        },
+        "productConfiguration": {
+          "@type": "BROADBAND",
+          "ipUni": {
+            "egressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 1000,
+                "irUnits": "MBPS"
+              }
+            },
+            "ingressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 500,
+                "irUnits": "MBPS"
+              }
+            }
+          },
+          "wanIpv4Prefix": "/30"
+        },
+        "place": [
+          {
+            "role": "INSTALL_LOCATION",
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef"
+          }
+        ]
+      },
+      "terminationError": [],
+      "alternateProductOfferingProposal": [],
+      "installationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "guaranteedUntilDate": "2027-11-30T13:07:22.608591Z"
+    }
+  ],
+  "effectiveQualificationDate": "2026-11-30T13:07:22.608620Z",
+  "expectedPOQCompletionDate": "2026-11-30T13:07:22.608620Z",
+  "stateChange": [
+    {
+      "changeReason": "POQ processing completed",
+      "changeDate": "2026-11-30T13:07:22.608620Z",
+      "state": "done.ready"
+    }
+  ],
+  "href": "https://<host>/<stage>/billie/productOfferingQualification/<POQ_ID>",
+  "id": "<POQ_ID>",
+  "state": "done.ready"
+}
+```
+
+</details>
+
+### 3. Request a quote
+
+Save this as `quote-request.json`, replacing `<ADDRESS_ID>` and `<POQ_ID>`:
+
+```json
+{
+  "externalId": "buyer-demo-quote-001",
+  "buyerRequestedQuoteLevel": "firm",
+  "instantSyncQuote": true,
+  "relatedContactInformation": [
+    {
+      "number": "+352123456789",
+      "emailAddress": "integration@example.com",
+      "role": "buyerContactInformation",
+      "name": "Integration Contact"
+    }
+  ],
+  "quoteItem": [
+    {
+      "action": "add",
+      "id": "quote-item-1",
+      "requestedQuoteItemTerm": {
+        "duration": {
+          "amount": 12,
+          "units": "calendarMonths"
+        }
+      },
+      "product": {
+        "place": [
+          {
+            "role": "INSTALL_LOCATION",
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef"
+          }
+        ],
+        "productOffering": {
+          "id": "ONLINE-BUSINESS-1000/500"
+        },
+        "productConfiguration": {
+          "@type": "BROADBAND",
+          "ipUni": {
+            "egressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 1000,
+                "irUnits": "MBPS"
+              }
+            },
+            "ingressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 500,
+                "irUnits": "MBPS"
+              }
+            }
+          }
+        }
+      },
+      "productOfferingQualificationItem": {
+        "id": "poq-item-1",
+        "productOfferingQualificationId": "<POQ_ID>"
+      }
+    }
+  ]
+}
+```
+
+```bash
+curl -sS -X POST "$BASE/quote" \
+  -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  --data-binary @quote-request.json
+```
+
+The POQ reference needs both halves: `productOfferingQualificationId` (`<POQ_ID>`)
+and the POQ item's `id` (`poq-item-1`). Use the quote's top-level `id` as
+`<QUOTE_ID>`, and keep its item id `quote-item-1`: the order names both.
+Review the returned prices, currency, term, quote level, installation interval and
+validity window. Use the returned figures; no fixed price is implied by this example.
+
+`quoteItemPrice` holds one `nonRecurring` (installation) and one `recurring`
+(monthly) charge, without tax (`dutyFreeAmount`). `quoteLevel` is `firm` because
+the POQ item was green.
+
+<details>
+<summary>Example response (<code>201 Created</code>)</summary>
+
+```json
+{
+  "id": "<QUOTE_ID>",
+  "href": "https://<host>/<stage>/billie/quote/<QUOTE_ID>",
+  "state": "approved.orderable",
+  "quoteLevel": "firm",
+  "externalId": "buyer-demo-quote-001",
+  "buyerRequestedQuoteLevel": "firm",
+  "instantSyncQuote": true,
+  "effectiveQuoteCompletionDate": "2026-11-30T13:07:35.228200Z",
+  "expectedQuoteCompletionDate": "2026-11-30T13:09:35.228200Z",
+  "quoteDate": "2026-11-30T13:07:35.228200Z",
+  "validFor": {
+    "startDateTime": "2026-11-30T13:07:35.228200Z",
+    "endDateTime": "2027-02-28T13:07:35.228200Z"
+  },
+  "relatedContactInformation": [
+    {
+      "number": "+352123456789",
+      "emailAddress": "integration@example.com",
+      "role": "buyerContactInformation",
+      "name": "Integration Contact"
+    },
+    {
+      "number": "+352264991",
+      "emailAddress": "sales@cegecom.lu",
+      "role": "sellerContactInformation",
+      "organization": "Cegecom",
+      "name": "Cegecom Sales",
+      "postalAddress": {
+        "@type": "FieldedAddress",
+        "role": "postalAddress",
+        "streetName": "Rue Jean Piret",
+        "streetNr": "3",
+        "postcode": "2350",
+        "locality": "Gasperich",
+        "city": "Luxembourg",
+        "country": "Luxembourg"
+      }
+    }
+  ],
+  "note": [],
+  "quoteItem": [
+    {
+      "id": "quote-item-1",
+      "action": "add",
+      "state": "approved.orderable",
+      "subjectToFeasibilityCheck": false,
+      "quoteItemInstallationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "product": {
+        "place": [
+          {
+            "role": "INSTALL_LOCATION",
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef"
+          }
+        ],
+        "productOffering": {
+          "id": "ONLINE-BUSINESS-1000/500"
+        },
+        "productConfiguration": {
+          "@type": "BROADBAND",
+          "ipUni": {
+            "egressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 1000,
+                "irUnits": "MBPS"
+              }
+            },
+            "ingressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 500,
+                "irUnits": "MBPS"
+              }
+            }
+          },
+          "wanIpv4Prefix": "/30"
+        },
+        "productRelationship": []
+      },
+      "requestedQuoteItemTerm": {
+        "duration": {
+          "amount": 12,
+          "units": "calendarMonths"
+        }
+      },
+      "quoteItemTerm": [
+        {
+          "duration": {
+            "amount": 12,
+            "units": "calendarMonths"
+          },
+          "rollInterval": {
+            "amount": 1,
+            "units": "calendarMonths"
+          }
+        }
+      ],
+      "quoteItemPrice": [
+        {
+          "name": "Installation Fee",
+          "description": "One-time installation and setup fee",
+          "priceType": "nonRecurring",
+          "price": {
+            "dutyFreeAmount": {
+              "value": 100.0,
+              "unit": "EUR"
+            }
+          }
+        },
+        {
+          "name": "Monthly Service Fee",
+          "description": "1000/500 Mbps service monthly fee",
+          "priceType": "recurring",
+          "recurringChargePeriod": "month",
+          "price": {
+            "dutyFreeAmount": {
+              "value": 50.0,
+              "unit": "EUR"
+            }
+          }
+        }
+      ],
+      "note": [],
+      "relatedContactInformation": [],
+      "quoteItemRelationship": [],
+      "terminationError": [],
+      "productOfferingQualificationItem": {
+        "id": "poq-item-1",
+        "productOfferingQualificationId": "<POQ_ID>"
+      }
+    }
+  ],
+  "stateChange": [
+    {
+      "state": "approved.orderable",
+      "changeDate": "2026-11-30T13:07:35.228200Z",
+      "changeReason": "Quote processing completed successfully."
+    }
+  ]
+}
+```
+
+</details>
+
+### 4. Place an order
+
+**This step places an order and accepts its quote.** Run it only when you intend
+to order, using the agreed integration environment for testing.
+
+Save this as `order-request.json`, replacing `<ADDRESS_ID>` and `<QUOTE_ID>`:
+
+```json
+{
+  "externalId": "buyer-demo-order-001",
+  "relatedContactInformation": [
+    {
+      "role": "productOrderContact",
+      "name": "Integration Contact",
+      "emailAddress": "integration@example.com",
+      "number": "+352123456789"
+    }
+  ],
+  "productOrderItem": [
+    {
+      "id": "order-item-1",
+      "action": "add",
+      "product": {
+        "place": [
+          {
+            "role": "INSTALL_LOCATION",
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef"
+          }
+        ],
+        "productOffering": {
+          "id": "ONLINE-BUSINESS-1000/500"
+        },
+        "productConfiguration": {
+          "@type": "BROADBAND",
+          "ipUni": {
+            "egressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 1000,
+                "irUnits": "MBPS"
+              }
+            },
+            "ingressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 500,
+                "irUnits": "MBPS"
+              }
+            }
+          }
+        }
+      },
+      "quoteItem": {
+        "id": "quote-item-1",
+        "quoteId": "<QUOTE_ID>"
+      }
+    }
+  ]
+}
+```
+
+```bash
+curl -sS -X POST "$BASE/productOrder" \
+  -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  --data-binary @order-request.json
+```
+
+The `product` is the quote item's, repeated in full: a quote reference alone is not
+enough. See [the same product through the flow](#the-same-product-through-the-flow).
+
+<details>
+<summary>Example response (<code>201 Created</code>)</summary>
+
+```json
+{
+  "id": "<ORDER_ID>",
+  "href": "https://<host>/<stage>/billie/productOrder/<ORDER_ID>",
+  "externalId": "buyer-demo-order-001",
+  "state": "acknowledged",
+  "orderDate": "2026-11-30T13:07:36.007931+00:00",
+  "productOrderItem": [
+    {
+      "id": "order-item-1",
+      "action": "add",
+      "product": {
+        "place": [
+          {
+            "role": "INSTALL_LOCATION",
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef"
+          }
+        ],
+        "productOffering": {
+          "id": "ONLINE-BUSINESS-1000/500"
+        },
+        "productConfiguration": {
+          "@type": "BROADBAND",
+          "ipUni": {
+            "egressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 1000,
+                "irUnits": "MBPS"
+              }
+            },
+            "ingressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 500,
+                "irUnits": "MBPS"
+              }
+            }
+          },
+          "wanIpv4Prefix": "/30"
+        }
+      },
+      "quoteItem": {
+        "id": "quote-item-1",
+        "quoteId": "<QUOTE_ID>"
+      },
+      "state": "acknowledged"
+    }
+  ],
+  "stateChange": [
+    {
+      "state": "acknowledged",
+      "changeDate": "2026-11-30T13:07:36.007931+00:00",
+      "reason": "Order received"
+    }
+  ],
+  "note": [],
+  "relatedContactInformation": [
+    {
+      "role": "productOrderContact",
+      "name": "Integration Contact",
+      "emailAddress": "integration@example.com",
+      "number": "+352123456789"
+    },
+    {
+      "number": "+352264991",
+      "emailAddress": "sales@cegecom.lu",
+      "role": "sellerContact",
+      "organization": "Cegecom",
+      "name": "Cegecom Sales",
+      "postalAddress": {
+        "@type": "FieldedAddress",
+        "role": "postalAddress",
+        "streetName": "Rue Jean Piret",
+        "streetNr": "3",
+        "postcode": "2350",
+        "locality": "Gasperich",
+        "city": "Luxembourg",
+        "country": "Luxembourg"
+      }
+    }
+  ]
+}
+```
+
+</details>
+
+The initial order response has `state: "acknowledged"`. Copy its top-level `id` to
+`<ORDER_ID>`; acknowledgment means receipt, not completion of provisioning.
+The referenced quote moves to `accepted`. Retrieve the order to follow delivery:
+
+```bash
+curl -sS "$BASE/productOrder/$ORDER_ID" -H "x-api-key: $KEY"
+```
+
+The order then moves to `inProgress` and, once delivered, `completed`. See
+[Order states](#order-states) for every state and how often to check.
+
+### 5. Decline an unneeded quote instead of ordering it
+
+For an orderable quote that you have not ordered, save this as `decline-request.json`:
+
+```json
+{ "quoteId": "<QUOTE_ID>", "reason": "Alternative offer selected" }
+```
+
+```bash
+curl -sS -X POST "$BASE/rejectQuote" \
+  -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  --data-binary @decline-request.json
+```
+
+Declining is an alternative to ordering, not a way to undo step 4. An accepted quote
+cannot be declined. Retrieve the quote to confirm its resulting state.
+
+---
+
+<a id="carrier-ethernet-integration"></a>
+
+## Connect-Ethernet integration
+
+Connect-Ethernet carries Ethernet traffic between your end customer's site and your own
+network, over Cegecom fibre:
+
+```
+  end customer's site                    Cegecom                     your network
+  +-----------------+      UNI      +----------------+     ENNI     +------------+
+  |  customer kit   |---------------|  Access E-Line |--------------|  your kit  |
+  +-----------------+  CE-VLAN 200  +----------------+  S-VLAN 100  +------------+
+```
+
+| Term | What it is | Where it is in the request |
+|---|---|---|
+| **UNI** (Operator UNI) | the port we install at the customer's site | its own item, with the site as its `place` |
+| **Access E-Line** | the connection from that UNI to your ENNI, at one rate | its own item, pointing at the UNI item with `UNI_REFERENCE` |
+| **ENNI** | the existing handover between Cegecom's network and yours | `<ENNI_ID>`, named with `ENNI_REFERENCE` on the Access E-Line |
+| **S-VLAN** | the VLAN that tells this E-Line's traffic apart from others on your ENNI | `enniEp.ovcEndPointMap.ovcEndPointMapFormE` |
+| **CE-VLAN** | the customer's VLAN at the UNI | `uniEp.ovcEndPointMap.ovcEndPointMapFormU` |
+
+So every Connect-Ethernet POQ, quote and order has **two items**, the UNI and the
+Access E-Line, and the examples name them `...-uni` and `...-eline`. The rate is stated
+twice on the Access E-Line, as upload at the UNI and as download at the ENNI. The
+fields we act on are listed under
+[The MEF specification and optional fields](#the-mef-specification-and-optional-fields).
+
+Validate the address first, exactly as in
+[step 1 of the worked example](#1-validate-the-address).
+
+The examples follow the [worked integration example](#worked-integration-example)'s
+convention: replace every value in angle brackets, brackets included. Besides
+`<ADDRESS_ID>`, this flow uses:
+
+| Placeholder | Replace with |
+|---|---|
+| `<ENNI_ID>` | your handover reference, exactly as Cegecom supplied it |
+| `<CE_POQ_ID>` | the top-level `id` of the POQ response below |
+| `<CE_QUOTE_ID>` | the top-level `id` of the quote response |
+| `<CE_ORDER_ID>` | the top-level `id` of the order response |
+
+An Access E-Line is quoted with the Operator UNI it terminates on. The POQ may ask
+in specification mode; use Cegecom's agreed specification identifiers and handover
+reference. The current names used by this API are `UNISpec` and `ELineSpec`.
+The following 100 Mbps symmetric POQ is a complete request template. Replace
+`<ADDRESS_ID>` and `<ENNI_ID>`; the VLAN values and physical link are examples
+and must match the service agreed with Cegecom. The ENNI S-VLAN (`100` below) must
+be free on your ENNI; see
+[S-VLANs on the ENNI](#s-vlans-on-the-enni).
+
+```json
+{
+  "productOfferingQualificationItem": [
+    {
+      "product": {
+        "productSpecification": {
+          "id": "UNISpec"
+        },
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:poq",
+          "listofPhysicalLinks": [
+            {
+              "uniConnectorType": "LC",
+              "id": "LC__1000BASE_LX",
+              "physicalLink": "1000BASE_LX"
+            }
+          ]
+        },
+        "place": [
+          {
+            "@type": "GeographicSiteRef",
+            "id": "<ADDRESS_ID>",
+            "role": "INSTALL_LOCATION"
+          }
+        ]
+      },
+      "action": "add",
+      "id": "poq-uni"
+    },
+    {
+      "product": {
+        "productSpecification": {
+          "id": "ELineSpec"
+        },
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:poq",
+          "listOfClassOfServiceNames": [
+            "Basic"
+          ],
+          "uniEp": {
+            "ovcEndPointMap": {
+              "mapType": "FORM_U",
+              "ovcEndPointMapFormU": [
+                200
+              ]
+            },
+            "ingressBandwidthProfilePerClassOfServiceName": [
+              {
+                "classOfServiceName": "Basic",
+                "bwpFlow": {
+                  "cir": {
+                    "irValue": 100,
+                    "irUnits": "MBPS"
+                  },
+                  "envelopeId": "1234567890"
+                }
+              }
+            ]
+          },
+          "enniEp": {
+            "ovcEndPointMap": {
+              "mapType": "FORM_E",
+              "ovcEndPointMapFormE": [
+                100
+              ]
+            },
+            "ingressBandwidthProfilePerClassOfServiceName": [
+              {
+                "classOfServiceName": "Basic",
+                "bwpFlow": {
+                  "cir": {
+                    "irValue": 100,
+                    "irUnits": "MBPS"
+                  },
+                  "envelopeId": "1234567890"
+                }
+              }
+            ]
+          }
+        },
+        "productRelationship": [
+          {
+            "relationshipType": "ENNI_REFERENCE",
+            "id": "<ENNI_ID>"
+          }
+        ]
+      },
+      "qualificationItemRelationship": [
+        {
+          "relationshipType": "UNI_REFERENCE",
+          "id": "poq-uni"
+        }
+      ],
+      "action": "add",
+      "id": "poq-eline"
+    }
+  ],
+  "externalId": "buyer-demo-ce-poq-001",
+  "instantSyncQualification": true,
+  "relatedContactInformation": [
+    {
+      "number": "+352123456789",
+      "emailAddress": "integration@example.com",
+      "role": "buyerContactInformation",
+      "name": "Integration Contact"
+    }
+  ],
+  "provideAlternative": false
+}
+```
+
+`qualificationItemRelationship` on item `poq-eline` points to item `poq-uni`, letting
+the E-Line use the UNI's installation location. `productRelationship` names the
+existing ENNI, not another request item. The ENNI must be authorised for the API key
+used for the request; ask your Cegecom contact to associate the handover with your
+credentials. An unknown or
+unauthorised ENNI returns `422 referenceNotFound`.
+
+Save the POQ template as `ce-poq-request.json` and submit it:
+
+```bash
+curl -sS -X POST "$BASE/productOfferingQualification" \
+  -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  --data-binary @ce-poq-request.json
+```
+
+Keep both item results and use the top-level POQ `id` as `<CE_POQ_ID>`.
+Where Cegecom supplies a composite ENNI reference, use the complete
+`<buyer-ref>#<seller-ref>` value as `<ENNI_ID>`.
+
+In specification mode the answer names the offering we chose for each item, in
+`product.productOffering.id`: `CONNECT-ETHERNET-UNI` and `CONNECT-ETHERNET-100` here.
+Those are the ids the quote must name.
+
+<details>
+<summary>Example response (<code>201 Created</code>)</summary>
+
+```json
+{
+  "externalId": "buyer-demo-ce-poq-001",
+  "instantSyncQualification": true,
+  "relatedContactInformation": [
+    {
+      "number": "+352123456789",
+      "emailAddress": "integration@example.com",
+      "role": "buyerContactInformation",
+      "name": "Integration Contact"
+    },
+    {
+      "number": "+352264991",
+      "emailAddress": "sales@cegecom.lu",
+      "role": "sellerContactInformation",
+      "organization": "Cegecom",
+      "name": "Cegecom Sales",
+      "postalAddress": {
+        "@type": "FieldedAddress",
+        "role": "postalAddress",
+        "streetName": "Rue Jean Piret",
+        "streetNr": "3",
+        "postcode": "2350",
+        "locality": "Gasperich",
+        "city": "Luxembourg",
+        "country": "Luxembourg"
+      }
+    }
+  ],
+  "provideAlternative": false,
+  "productOfferingQualificationItem": [
+    {
+      "id": "poq-uni",
+      "action": "add",
+      "state": "done.ready",
+      "serviceabilityConfidence": "green",
+      "serviceabilityConfidenceReason": "Serviceable (fiber in service)",
+      "subjectToFeasibilityCheck": false,
+      "stateChange": [
+        {
+          "changeReason": "POQ item processing completed.",
+          "changeDate": "2026-11-26T14:56:29.308376+00:00",
+          "state": "done.ready"
+        }
+      ],
+      "product": {
+        "productSpecification": {
+          "id": "UNISpec"
+        },
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:poq",
+          "listofPhysicalLinks": [
+            {
+              "uniConnectorType": "LC",
+              "id": "LC__1000BASE_LX",
+              "physicalLink": "1000BASE_LX"
+            }
+          ]
+        },
+        "place": [
+          {
+            "@type": "GeographicSiteRef",
+            "id": "<ADDRESS_ID>",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        }
+      },
+      "terminationError": [],
+      "alternateProductOfferingProposal": [],
+      "installationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "guaranteedUntilDate": "2027-11-26T14:56:29.708307Z"
+    },
+    {
+      "id": "poq-eline",
+      "action": "add",
+      "state": "done.ready",
+      "serviceabilityConfidence": "green",
+      "serviceabilityConfidenceReason": "On-Net",
+      "subjectToFeasibilityCheck": false,
+      "stateChange": [
+        {
+          "changeReason": "POQ item processing completed.",
+          "changeDate": "2026-11-26T14:56:29.308376+00:00",
+          "state": "done.ready"
+        }
+      ],
+      "product": {
+        "productSpecification": {
+          "id": "ELineSpec"
+        },
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:poq",
+          "listOfClassOfServiceNames": [
+            "Basic"
+          ],
+          "uniEp": {
+            "ovcEndPointMap": {
+              "mapType": "FORM_U",
+              "ovcEndPointMapFormU": [
+                200
+              ]
+            },
+            "ingressBandwidthProfilePerClassOfServiceName": [
+              {
+                "classOfServiceName": "Basic",
+                "bwpFlow": {
+                  "cir": {
+                    "irValue": 100,
+                    "irUnits": "MBPS"
+                  },
+                  "envelopeId": "1234567890"
+                }
+              }
+            ]
+          },
+          "enniEp": {
+            "ovcEndPointMap": {
+              "mapType": "FORM_E",
+              "ovcEndPointMapFormE": [
+                100
+              ]
+            },
+            "ingressBandwidthProfilePerClassOfServiceName": [
+              {
+                "classOfServiceName": "Basic",
+                "bwpFlow": {
+                  "cir": {
+                    "irValue": 100,
+                    "irUnits": "MBPS"
+                  },
+                  "envelopeId": "1234567890"
+                }
+              }
+            ]
+          }
+        },
+        "productRelationship": [
+          {
+            "relationshipType": "ENNI_REFERENCE",
+            "id": "<ENNI_ID>"
+          }
+        ],
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-100"
+        }
+      },
+      "terminationError": [],
+      "alternateProductOfferingProposal": [],
+      "installationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "qualificationItemRelationship": [
+        {
+          "relationshipType": "UNI_REFERENCE",
+          "id": "poq-uni"
+        }
+      ],
+      "guaranteedUntilDate": "2027-11-26T14:56:30.108501Z"
+    }
+  ],
+  "effectiveQualificationDate": "2026-11-26T14:56:30.108528Z",
+  "expectedPOQCompletionDate": "2026-11-26T14:56:30.108528Z",
+  "stateChange": [
+    {
+      "changeReason": "POQ processing completed",
+      "changeDate": "2026-11-26T14:56:30.108528Z",
+      "state": "done.ready"
+    }
+  ],
+  "href": "https://<host>/<stage>/billie/productOfferingQualification/<CE_POQ_ID>",
+  "id": "<CE_POQ_ID>",
+  "state": "done.ready"
+}
+```
+
+</details>
+
+<a id="carrier-ethernet-quote"></a>
+
+### Connect-Ethernet quote
+
+Save this as `ce-quote-request.json`, replacing `<ADDRESS_ID>`, `<ENNI_ID>` and
+`<CE_POQ_ID>`. Take the actual offering ids from the POQ response; this template shows
+the 100 Mbps offering. Configuration URNs now end in `:quote`, and the item
+relationship is `quoteItemRelationship`.
+
+```json
+{
+  "externalId": "buyer-demo-ce-quote-001",
+  "instantSyncQuote": true,
+  "buyerRequestedQuoteLevel": "firm",
+  "quoteItem": [
+    {
+      "product": {
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:quote",
+          "listofPhysicalLinks": [
+            {
+              "uniConnectorType": "LC",
+              "id": "LC__1000BASE_LX",
+              "physicalLink": "1000BASE_LX"
+            }
+          ]
+        },
+        "place": [
+          {
+            "@type": "GeographicSiteRef",
+            "id": "<ADDRESS_ID>",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        }
+      },
+      "action": "add",
+      "id": "quote-uni",
+      "productOfferingQualificationItem": {
+        "productOfferingQualificationId": "<CE_POQ_ID>",
+        "id": "poq-uni"
+      },
+      "requestedQuoteItemTerm": {
+        "duration": {
+          "amount": 12,
+          "units": "calendarMonths"
+        }
+      }
+    },
+    {
+      "product": {
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:quote",
+          "listOfClassOfServiceNames": [
+            "Basic"
+          ],
+          "uniEp": {
+            "ovcEndPointMap": {
+              "mapType": "FORM_U",
+              "ovcEndPointMapFormU": [
+                200
+              ]
+            },
+            "ingressBandwidthProfilePerClassOfServiceName": [
+              {
+                "classOfServiceName": "Basic",
+                "bwpFlow": {
+                  "cir": {
+                    "irValue": 100,
+                    "irUnits": "MBPS"
+                  },
+                  "envelopeId": "1234567890"
+                }
+              }
+            ]
+          },
+          "enniEp": {
+            "ovcEndPointMap": {
+              "mapType": "FORM_E",
+              "ovcEndPointMapFormE": [
+                100
+              ]
+            },
+            "ingressBandwidthProfilePerClassOfServiceName": [
+              {
+                "classOfServiceName": "Basic",
+                "bwpFlow": {
+                  "cir": {
+                    "irValue": 100,
+                    "irUnits": "MBPS"
+                  },
+                  "envelopeId": "1234567890"
+                }
+              }
+            ]
+          }
+        },
+        "productRelationship": [
+          {
+            "relationshipType": "ENNI_REFERENCE",
+            "id": "<ENNI_ID>"
+          }
+        ],
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-100"
+        }
+      },
+      "action": "add",
+      "id": "quote-eline",
+      "quoteItemRelationship": [
+        {
+          "relationshipType": "UNI_REFERENCE",
+          "id": "quote-uni"
+        }
+      ],
+      "productOfferingQualificationItem": {
+        "productOfferingQualificationId": "<CE_POQ_ID>",
+        "id": "poq-eline"
+      },
+      "requestedQuoteItemTerm": {
+        "duration": {
+          "amount": 12,
+          "units": "calendarMonths"
+        }
+      }
+    }
+  ]
+}
+```
+
+```bash
+curl -sS -X POST "$BASE/quote" \
+  -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  --data-binary @ce-quote-request.json
+```
+
+Use the top-level `id` as `<CE_QUOTE_ID>`, and keep the item ids `quote-uni` and
+`quote-eline`. Each item references its own POQ item, while both reference the same
+POQ resource. The E-Line's `UNI_REFERENCE` points to the UNI item `quote-uni` within
+this quote. Review the E-Line's price and term; the UNI's `quoteItemPrice: []` means
+no separate charge is quoted for the port.
+
+<details>
+<summary>Example response, retrieved with <code>GET /quote/{id}</code> after the order below was placed: the POST answered <code>approved.orderable</code> with the first <code>stateChange</code> entry only</summary>
+
+```json
+{
+  "id": "<CE_QUOTE_ID>",
+  "href": "https://<host>/<stage>/billie/quote/<CE_QUOTE_ID>",
+  "state": "accepted",
+  "quoteLevel": "firm",
+  "externalId": "buyer-demo-ce-quote-001",
+  "buyerRequestedQuoteLevel": "firm",
+  "instantSyncQuote": true,
+  "effectiveQuoteCompletionDate": "2026-11-26T14:56:30.828588Z",
+  "expectedQuoteCompletionDate": "2026-11-26T14:58:30.828588Z",
+  "quoteDate": "2026-11-26T14:56:30.828588Z",
+  "validFor": {
+    "startDateTime": "2026-11-26T14:56:30.828588Z",
+    "endDateTime": "2027-02-24T14:56:30.828588Z"
+  },
+  "relatedContactInformation": [
+    {
+      "number": "+352264991",
+      "emailAddress": "sales@cegecom.lu",
+      "role": "sellerContactInformation",
+      "organization": "Cegecom",
+      "name": "Cegecom Sales",
+      "postalAddress": {
+        "@type": "FieldedAddress",
+        "role": "postalAddress",
+        "streetName": "Rue Jean Piret",
+        "streetNr": "3",
+        "postcode": "2350",
+        "locality": "Gasperich",
+        "city": "Luxembourg",
+        "country": "Luxembourg"
+      }
+    }
+  ],
+  "note": [],
+  "quoteItem": [
+    {
+      "id": "quote-uni",
+      "action": "add",
+      "state": "approved.orderable",
+      "subjectToFeasibilityCheck": false,
+      "quoteItemInstallationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "product": {
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:quote",
+          "listofPhysicalLinks": [
+            {
+              "uniConnectorType": "LC",
+              "id": "LC__1000BASE_LX",
+              "physicalLink": "1000BASE_LX"
+            }
+          ]
+        },
+        "place": [
+          {
+            "@type": "GeographicSiteRef",
+            "id": "<ADDRESS_ID>",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "productRelationship": []
+      },
+      "requestedQuoteItemTerm": {
+        "duration": {
+          "amount": 12,
+          "units": "calendarMonths"
+        }
+      },
+      "quoteItemTerm": [
+        {
+          "duration": {
+            "amount": 12,
+            "units": "calendarMonths"
+          },
+          "rollInterval": {
+            "amount": 1,
+            "units": "calendarMonths"
+          }
+        }
+      ],
+      "quoteItemPrice": [],
+      "note": [],
+      "relatedContactInformation": [],
+      "quoteItemRelationship": [],
+      "terminationError": [],
+      "productOfferingQualificationItem": {
+        "productOfferingQualificationId": "<CE_POQ_ID>",
+        "id": "poq-uni"
+      }
+    },
+    {
+      "id": "quote-eline",
+      "action": "add",
+      "state": "approved.orderable",
+      "subjectToFeasibilityCheck": false,
+      "quoteItemInstallationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "product": {
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:quote",
+          "listOfClassOfServiceNames": [
+            "Basic"
+          ],
+          "uniEp": {
+            "ovcEndPointMap": {
+              "mapType": "FORM_U",
+              "ovcEndPointMapFormU": [
+                200
+              ]
+            },
+            "ingressBandwidthProfilePerClassOfServiceName": [
+              {
+                "classOfServiceName": "Basic",
+                "bwpFlow": {
+                  "cir": {
+                    "irValue": 100,
+                    "irUnits": "MBPS"
+                  },
+                  "envelopeId": "1234567890"
+                }
+              }
+            ]
+          },
+          "enniEp": {
+            "ovcEndPointMap": {
+              "mapType": "FORM_E",
+              "ovcEndPointMapFormE": [
+                100
+              ]
+            },
+            "ingressBandwidthProfilePerClassOfServiceName": [
+              {
+                "classOfServiceName": "Basic",
+                "bwpFlow": {
+                  "cir": {
+                    "irValue": 100,
+                    "irUnits": "MBPS"
+                  },
+                  "envelopeId": "1234567890"
+                }
+              }
+            ]
+          }
+        },
+        "productRelationship": [
+          {
+            "relationshipType": "ENNI_REFERENCE",
+            "id": "<ENNI_ID>"
+          }
+        ],
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-100"
+        }
+      },
+      "requestedQuoteItemTerm": {
+        "duration": {
+          "amount": 12,
+          "units": "calendarMonths"
+        }
+      },
+      "quoteItemTerm": [
+        {
+          "duration": {
+            "amount": 12,
+            "units": "calendarMonths"
+          },
+          "rollInterval": {
+            "amount": 1,
+            "units": "calendarMonths"
+          }
+        }
+      ],
+      "quoteItemPrice": [
+        {
+          "name": "Installation Fee",
+          "description": "One-time installation and setup fee",
+          "priceType": "nonRecurring",
+          "price": {
+            "dutyFreeAmount": {
+              "value": 100.0,
+              "unit": "EUR"
+            }
+          }
+        },
+        {
+          "name": "Monthly Service Fee",
+          "description": "100 Mbps service monthly fee",
+          "priceType": "recurring",
+          "recurringChargePeriod": "month",
+          "price": {
+            "dutyFreeAmount": {
+              "value": 50.0,
+              "unit": "EUR"
+            }
+          }
+        }
+      ],
+      "note": [],
+      "relatedContactInformation": [],
+      "quoteItemRelationship": [
+        {
+          "relationshipType": "UNI_REFERENCE",
+          "id": "quote-uni"
+        }
+      ],
+      "terminationError": [],
+      "productOfferingQualificationItem": {
+        "productOfferingQualificationId": "<CE_POQ_ID>",
+        "id": "poq-eline"
+      }
+    }
+  ],
+  "stateChange": [
+    {
+      "state": "approved.orderable",
+      "changeDate": "2026-11-26T14:56:30.828588Z",
+      "changeReason": "Quote processing completed successfully."
+    },
+    {
+      "state": "accepted",
+      "changeDate": "2026-11-26T14:56:31.408696Z",
+      "changeReason": "Product Order placed against this quote"
+    }
+  ]
+}
+```
+
+</details>
+
+<a id="carrier-ethernet-order"></a>
+
+### Connect-Ethernet order
+
+**Submitting this request places an order.** Save this as `ce-order-request.json`,
+replacing `<ADDRESS_ID>`, `<ENNI_ID>` and `<CE_QUOTE_ID>`. Use the offering ids the
+quote returned:
+
+```json
+{
+  "externalId": "buyer-demo-ce-order-001",
+  "relatedContactInformation": [
+    {
+      "role": "productOrderContact",
+      "name": "Integration Contact",
+      "emailAddress": "integration@example.com",
+      "number": "+352123456789"
+    }
+  ],
+  "productOrderItem": [
+    {
+      "id": "order-uni",
+      "action": "add",
+      "quoteItem": {
+        "quoteId": "<CE_QUOTE_ID>",
+        "id": "quote-uni"
+      },
+      "product": {
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:order",
+          "listofPhysicalLinks": [
+            {
+              "uniConnectorType": "LC",
+              "id": "LC__1000BASE_LX",
+              "physicalLink": "1000BASE_LX"
+            }
+          ]
+        },
+        "place": [
+          {
+            "@type": "GeographicSiteRef",
+            "id": "<ADDRESS_ID>",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        }
+      }
+    },
+    {
+      "id": "order-eline",
+      "action": "add",
+      "quoteItem": {
+        "quoteId": "<CE_QUOTE_ID>",
+        "id": "quote-eline"
+      },
+      "product": {
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:order",
+          "listOfClassOfServiceNames": [
+            "Basic"
+          ],
+          "uniEp": {
+            "ovcEndPointMap": {
+              "mapType": "FORM_U",
+              "ovcEndPointMapFormU": [
+                200
+              ]
+            },
+            "ingressBandwidthProfilePerClassOfServiceName": [
+              {
+                "classOfServiceName": "Basic",
+                "bwpFlow": {
+                  "cir": {
+                    "irValue": 100,
+                    "irUnits": "MBPS"
+                  },
+                  "envelopeId": "1234567890"
+                }
+              }
+            ]
+          },
+          "enniEp": {
+            "ovcEndPointMap": {
+              "mapType": "FORM_E",
+              "ovcEndPointMapFormE": [
+                100
+              ]
+            },
+            "ingressBandwidthProfilePerClassOfServiceName": [
+              {
+                "classOfServiceName": "Basic",
+                "bwpFlow": {
+                  "cir": {
+                    "irValue": 100,
+                    "irUnits": "MBPS"
+                  },
+                  "envelopeId": "1234567890"
+                }
+              }
+            ]
+          }
+        },
+        "productRelationship": [
+          {
+            "relationshipType": "ENNI_REFERENCE",
+            "id": "<ENNI_ID>"
+          }
+        ],
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-100"
+        }
+      }
+    }
+  ]
+}
+```
+
+```bash
+curl -sS -X POST "$BASE/productOrder" \
+  -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+  --data-binary @ce-order-request.json
+```
+
+The order includes both items. Its own item ids (`order-uni`, `order-eline`) need not
+match the quote's ids: `quoteItem.id` identifies the quote item being ordered. Both
+references must use the same quote resource id. Configuration URNs end in `:order`;
+send the full configuration from each quoted item, using the corresponding Order
+URN. Other configuration values must match the quote: see
+[the same product through the flow](#the-same-product-through-the-flow).
+
+<details>
+<summary>Example response (<code>201 Created</code>)</summary>
+
+```json
+{
+  "id": "<CE_ORDER_ID>",
+  "href": "https://<host>/<stage>/billie/productOrder/<CE_ORDER_ID>",
+  "externalId": "buyer-demo-ce-order-001",
+  "state": "acknowledged",
+  "orderDate": "2026-11-26T14:56:31.408256+00:00",
+  "productOrderItem": [
+    {
+      "id": "order-uni",
+      "action": "add",
+      "quoteItem": {
+        "quoteId": "<CE_QUOTE_ID>",
+        "id": "quote-uni"
+      },
+      "product": {
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:order",
+          "listofPhysicalLinks": [
+            {
+              "uniConnectorType": "LC",
+              "id": "LC__1000BASE_LX",
+              "physicalLink": "1000BASE_LX"
+            }
+          ]
+        },
+        "place": [
+          {
+            "@type": "GeographicSiteRef",
+            "id": "<ADDRESS_ID>",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        }
+      },
+      "state": "acknowledged"
+    },
+    {
+      "id": "order-eline",
+      "action": "add",
+      "quoteItem": {
+        "quoteId": "<CE_QUOTE_ID>",
+        "id": "quote-eline"
+      },
+      "product": {
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:order",
+          "listOfClassOfServiceNames": [
+            "Basic"
+          ],
+          "uniEp": {
+            "ovcEndPointMap": {
+              "mapType": "FORM_U",
+              "ovcEndPointMapFormU": [
+                200
+              ]
+            },
+            "ingressBandwidthProfilePerClassOfServiceName": [
+              {
+                "classOfServiceName": "Basic",
+                "bwpFlow": {
+                  "cir": {
+                    "irValue": 100,
+                    "irUnits": "MBPS"
+                  },
+                  "envelopeId": "1234567890"
+                }
+              }
+            ]
+          },
+          "enniEp": {
+            "ovcEndPointMap": {
+              "mapType": "FORM_E",
+              "ovcEndPointMapFormE": [
+                100
+              ]
+            },
+            "ingressBandwidthProfilePerClassOfServiceName": [
+              {
+                "classOfServiceName": "Basic",
+                "bwpFlow": {
+                  "cir": {
+                    "irValue": 100,
+                    "irUnits": "MBPS"
+                  },
+                  "envelopeId": "1234567890"
+                }
+              }
+            ]
+          }
+        },
+        "productRelationship": [
+          {
+            "relationshipType": "ENNI_REFERENCE",
+            "id": "<ENNI_ID>"
+          }
+        ],
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-100"
+        }
+      },
+      "state": "acknowledged"
+    }
+  ],
+  "stateChange": [
+    {
+      "state": "acknowledged",
+      "changeDate": "2026-11-26T14:56:31.408256+00:00",
+      "reason": "Order received"
+    }
+  ],
+  "note": [],
+  "relatedContactInformation": [
+    {
+      "role": "productOrderContact",
+      "name": "Integration Contact",
+      "emailAddress": "integration@example.com",
+      "number": "+352123456789"
+    },
+    {
+      "number": "+352264991",
+      "emailAddress": "sales@cegecom.lu",
+      "role": "sellerContact",
+      "organization": "Cegecom",
+      "name": "Cegecom Sales",
+      "postalAddress": {
+        "@type": "FieldedAddress",
+        "role": "postalAddress",
+        "streetName": "Rue Jean Piret",
+        "streetNr": "3",
+        "postcode": "2350",
+        "locality": "Gasperich",
+        "city": "Luxembourg",
+        "country": "Luxembourg"
+      }
+    }
+  ]
+}
+```
+
+</details>
+
+The initial order state is `acknowledged`, and the quote moves to `accepted`.
+Retrieve the order by the id returned in its response, or find it by your reference:
+
+```bash
+curl -sS -G "$BASE/productOrder" -H "x-api-key: $KEY" \
+  --data-urlencode "externalId=buyer-demo-ce-order-001"
+```
+
+---
+
+## Retrieval and filtering
+
+Use resource ids for individual GETs and your own `externalId` for collection filters:
+
+```bash
+curl -sS "$BASE/productOfferingQualification/$POQ_ID" -H "x-api-key: $KEY"
+curl -sS "$BASE/quote/$QUOTE_ID" -H "x-api-key: $KEY"
+curl -sS "$BASE/productOrder/$ORDER_ID" -H "x-api-key: $KEY"
+
+curl -sS -G "$BASE/productOfferingQualification" -H "x-api-key: $KEY" \
+  --data-urlencode "externalId=buyer-demo-poq-001"
+curl -sS -G "$BASE/quote" -H "x-api-key: $KEY" \
+  --data-urlencode "externalId=buyer-demo-quote-001"
+curl -sS -G "$BASE/productOrder" -H "x-api-key: $KEY" \
+  --data-urlencode "externalId=buyer-demo-order-001"
+```
+
+Filters match the complete reference exactly within your buyer's records. URL-encode
+query values, especially spaces, `#`, `+`, `&` and `/`; `--data-urlencode` does this.
+Do not put `externalId` in the resource-id path segment.
+
+A collection returns an array of summaries; follow an entry's `href` or GET its `id`
+for the full resource. No match returns `200 []`. An illustrative order listing is:
+
+```json
+[
+  {
+    "id": "<ORDER_ID>",
+    "externalId": "buyer-demo-order-001",
+    "state": "acknowledged",
+    "orderDate": "2026-10-12T10:00:00Z",
+    "href": "https://<host>/<stage>/billie/productOrder/<ORDER_ID>"
+  }
+]
+```
+
+To list a page, use nonnegative `offset` and a positive `limit` (default 50):
+
+```bash
+curl -sS -G "$BASE/productOrder" -H "x-api-key: $KEY" \
+  --data-urlencode "limit=10" --data-urlencode "offset=0"
+```
+
+All three collections accept `externalId`, `state`, `projectId`, `limit` and `offset`.
+Only send `projectId` when you assigned one on creation. **Current limitation:** when
+`externalId` is present, `state` is not applied. Filter the returned summaries by state
+on your side if needed. Pagination has no cursor or total-count response, and filtered
+pages can be shorter than requested; do not treat a short page as a complete export.
+
+### Recovering after a timeout
+
+A lost response does not prove a create failed. Retain the `externalId` you sent and
+query the relevant collection before resending. An empty result immediately after a
+create may be temporary; allow a short delay and check again. A duplicate reference
+is refused rather than returning the original create response, so this is not a
+general idempotency-key mechanism. In particular, do not retry an uncertain order
+with a new reference or quote without first confirming its outcome with Cegecom.
 
 ---
 
@@ -148,7 +2061,7 @@ records; omit it and you get our id only.
 
 - `product.id` — it identifies an **in-service** product, so it has nothing to name on
   a create. This is not the item's own `id`, which *is* required. See
-  [the five ids](#the-five-ids).
+  [the six ids](#the-six-ids).
 - anything under [Not yet implemented](#not-yet-implemented) — we refuse rather than
   accept and ignore.
 
@@ -167,17 +2080,37 @@ what we refuse, what our values mean, and the two configurations MEF does not de
 
 **Optional fields are accepted, kept and compared.** A field the schema allows and this
 document does not mention is accepted, stored with your request and returned on the
-answer, but we do not act on it. It still matters later: a quote item must describe the
-same product as its POQ item, and an order item the same as its quote item, optional
-fields included, in presence and value. Send the same `product` through the flow; for
-Carrier Ethernet only the URN suffix of `@type` changes (`:poq`, `:quote`, `:order`).
+answer, but we do not act on it. It still matters later, because of the next rule.
 
-**What we act on in a Carrier Ethernet configuration:**
+<a id="the-same-product-through-the-flow"></a>
+
+**The same product through the flow.** A quote item must describe the same product as
+the POQ item it names, and an order item the same as its quote item and that POQ item:
+the offering, the location, the existing-product relationships (such as the ENNI) and
+the whole `productConfiguration`. Every configuration field is compared, optional ones
+included, in presence and value: both bandwidths and their units, the IPv4 prefixes,
+anything else you sent. Nothing is inherited: a field sent on the POQ and left out of
+the quote is a mismatch, and a quote reference alone does not describe the product.
+Only three differences are allowed: the case of `productOffering.id`
+(`connect-ethernet-uni` matches `CONNECT-ETHERNET-UNI`), for Connect-Ethernet the URN
+suffix of `@type` (`:poq`, `:quote`, `:order`), and for the internet products an
+omitted WAN prefix, which is the same as `"/30"`. A contract term stated on an order must also agree with
+the quote. A mismatch is refused with `422 invalidValue`, with a `propertyPath` naming
+the field.
+
+The comparison is with our **answer**, not with your earlier request: a quote item is
+compared with the POQ item as the POQ response returned it, and an order item with the
+quote item as the quote response returned it. This matters when a POQ item named a
+`productSpecification` instead of an offering: the POQ response names the offering we
+chose in `productOffering.id`, and the quote and order must name that offering.
+`productSpecification` itself is not compared.
+
+**What we act on in a Connect-Ethernet configuration:**
 
 | Field | Product | What we do with it |
 |---|---|---|
-| `@type` | both | selects the product; the URN must be the one for the endpoint you call |
-| `uniEp.ovcEndPointMap`, `enniEp.ovcEndPointMap` | Access E-Line | `mapType` must be `FORM_U` at the UNI and `FORM_E` at the ENNI; the ENNI's S-VLAN is `ovcEndPointMapFormE` (see [S-VLANs on the ENNI](#s-vlans-on-the-enni)) |
+| `@type` | both | selects the product; must be the URN for the endpoint you call, not `ACCESS_ELINE` or `OPERATOR_UNI` |
+| `uniEp.ovcEndPointMap`, `enniEp.ovcEndPointMap` | Access E-Line | `mapType` must be `FORM_U` at the UNI and `FORM_E` at the ENNI; the ENNI's S-VLAN is `ovcEndPointMapFormE`, or `EndPointMapFormE` as Billie's schema spells it (see [S-VLANs on the ENNI](#s-vlans-on-the-enni)) |
 | `ingressBandwidthProfilePerClassOfServiceName[].bwpFlow.cir` at `uniEp` and `enniEp` | Access E-Line | the rate, with `irUnits`: upload at the UNI, download at the ENNI. It must be the offering's rate |
 | `listOfClassOfServiceNames`, `classOfServiceName` | Access E-Line | must be `Basic` |
 | `product.productRelationship` with `ENNI_REFERENCE` | Access E-Line | your handover, which must be assigned to your API key |
@@ -215,7 +2148,7 @@ accepted and kept, as described above, and has no effect.
 
 ### IPv4 prefix options
 
-Broadband (`BROADBAND`) and Online-Corporate (`DIA`) products accept two optional
+Online-Business (`BROADBAND`) and Online-Corporate (`DIA`) accept two optional
 fields inside `product.productConfiguration` in POQ, Quote and Order requests:
 
 - `wanIpv4Prefix`: select a WAN prefix; omission selects `/30`.
@@ -236,10 +2169,11 @@ and can change without an API update. For example, inside `productConfiguration`
 }
 ```
 
-Keep both selections consistent through POQ, Quote and Order. Omission and an
-explicit `"/30"` are equivalent for WAN only. LAN must agree in presence and value.
-Values must use IPv4 prefix notation from `/0` to
-`/32`. Malformed values, including `null`, and use on Ethernet products return
+Keep both selections the same through POQ, Quote and Order
+([the same product through the flow](#the-same-product-through-the-flow)): omission
+and an explicit `"/30"` are equivalent for WAN only. Values must use IPv4 prefix
+notation from `/0` to `/32`. Malformed values, including `null`, and use on Ethernet
+products return
 `422 invalidValue`. A valid prefix absent from the catalogue returns
 `422 referenceNotFound` during POQ or Quote. These errors identify the field with
 `propertyPath`. Order checks the agreed configuration and uses the quoted price.
@@ -248,7 +2182,9 @@ The charges for the selected prefixes, including the default WAN `/30`, are incl
 in the item's price: a quote returns one recurring and one installation charge per
 priced item. Prices are those agreed for your account.
 
-### The five ids
+<a id="the-five-ids"></a>
+
+### The six ids
 
 Easy to conflate, and only one of them is forbidden on an `add`:
 
@@ -423,11 +2359,17 @@ capacity; managing the aggregate carried over your handover is yours.
 
 **S-VLANs on the ENNI.** An Access E-Line POQ must name the S-VLAN in
 `enniEp.ovcEndPointMap.ovcEndPointMapFormE`, and it must be free on that ENNI and
-between 2 and 4094:
+between 2 and 4094. This is our rule rather than MEF's, which requires the S-VLAN
+only on the order (see [Where we are narrower than MEF](#where-we-are-narrower-than-mef)).
 
-- If `ovcEndPointMapFormE` is absent or empty, the POQ is refused with
-  `422 missingProperty`. Your quote and order must carry the same S-VLAN as the POQ,
-  so it cannot be added later.
+Billie's schema spells the list `EndPointMapFormE`, without `ovc`; we accept either
+spelling, but not both in one request (`422 invalidValue`). The examples use
+`ovcEndPointMapFormE`. Whichever you choose, use it at every step: the quote and order
+are compared with the POQ.
+
+- If the list is absent or empty, the POQ is refused with `422 missingProperty`.
+  Your quote and order must carry the same S-VLAN as the POQ, so it cannot be added
+  later.
 - If it is already in use, the POQ is refused with `422 invalidValue`. The message
   lists free S-VLANs to choose from, and `propertyPath` points to the id.
 - Two items of one request may not ask for the same S-VLAN on the same ENNI.
@@ -439,9 +2381,10 @@ between 2 and 4094:
 `productSpecification.id` and let us answer with the offering that fits — MEF's
 *specification mode*, and the right choice when you want to know what we would sell you
 rather than whether a specific SKU is available. Specification mode is currently
-supported for the Carrier Ethernet shapes described below; Broadband and DIA requests
-must name a product offering. The offering we choose comes back on the answer, and
-that is what you quote against.
+supported for Connect-Ethernet (see
+[Connect-Ethernet integration](#connect-ethernet-integration)); Online-Business and
+Online-Corporate requests must name a product offering. The offering we choose comes
+back on the answer, and that is what you quote against.
 
 An item may inherit another item's location through
 `qualificationItemRelationship: UNI_REFERENCE`, which is how a connection between two
@@ -467,7 +2410,7 @@ and `id`, because one qualification can answer several products.
 |---|---|---|
 | What it is | a committed price you can order | an indication of price, to plan or negotiate with |
 | `productOfferingQualificationItem` on every item | **required** (`422 missingProperty` if absent) | optional |
-| `quoteLevel` in the answer | `firm`, or `firmSubjectToFeasibilityCheck` | `budgetary` |
+| `quoteLevel` in the answer | `firm`, or `firmSubjectToFeasibilityCheck`; **absent** when the quote is `unableToProvide` | `budgetary`, in every state |
 | `state` in the answer | `approved.orderable` | `answered` |
 | Can be ordered | yes | **no**: request a firm quote to order |
 
@@ -477,12 +2420,19 @@ and `id`, because one qualification can answer several products.
 |---|---|
 | `green` | priced, `approved.orderable`; level `firm` |
 | `yellow`, or `subjectToFeasibilityCheck: true` | priced, `approved.orderable`, `subjectToFeasibilityCheck: true`; level `firmSubjectToFeasibilityCheck` |
-| `red` | `unableToProvide`: no price, no installation interval |
+| `red` | `unableToProvide`: no price, no installation interval; `terminationError` says why |
 
 The quote's `quoteLevel` is that of its least committed item. If any item is
 `unableToProvide`, so is the quote, and it cannot be ordered; qualify again, or quote
 only the items that can be provided. A budgetary quote naming a `red` POQ item is
 also `unableToProvide`.
+
+**A quote we cannot provide says why.** A firm quote in `unableToProvide` has no
+`quoteLevel`: it commits to nothing (MEF 80, Table 30); `buyerRequestedQuoteLevel`
+still echoes what you asked. Each item we cannot provide carries one
+`terminationError` entry, with `code` `otherIssue` and a `propertyPath` pointing at
+its `productOfferingQualificationItem`, and the quote's `stateChange` reason names
+those items.
 
 **A POQ supports a quote until its `guaranteedUntilDate`.** A quote naming a POQ item
 past that date is refused with `422 invalidValue` on
@@ -492,9 +2442,8 @@ past that date is refused with `422 invalidValue` on
 UNI's. An item with neither is refused with `422 missingProperty` on
 `/quoteItem/{n}/product/place`.
 
-The submitted product must match the linked POQ item's product, including its
-configuration, offering, location and existing-product relationships. A mismatch
-returns `422 invalidValue` with a `propertyPath` identifying the field.
+Each item must describe the product its POQ item qualified: see
+[the same product through the flow](#the-same-product-through-the-flow).
 
 The answer carries, per item, a `quoteItemPrice` (non-recurring and recurring),
 `quoteItemTerm`, and an installation interval of 40 working days, the same interval
@@ -531,7 +2480,7 @@ connection needs a second UNI in the same quote. Item ids must be unique within 
 quote.
 
 **One class of service.** We supply a single Ethernet service level, named `Basic`.
-Wherever a Carrier Ethernet configuration names a class of service -
+Wherever a Connect-Ethernet configuration names a class of service -
 `listOfClassOfServiceNames`, or `classOfServiceName` on a bandwidth profile - it must
 be `Basic`; any other name is refused with `422 invalidValue`. This applies to POQ and
 Quote alike.
@@ -597,13 +2546,9 @@ other is refused with `422 invalidValue`.
 Seller. It is triggered by a Product Order."* The order and the acceptance are written
 together; neither can happen without the other.
 
-The order must describe the same product its quote priced, including the full
-`productConfiguration`, offering, location and existing-product relationships.
-Optional configuration fields must agree in presence and value; values are not
-inherited. The same product is also checked against the linked POQ item.
-A disagreement returns `422 invalidValue` with a `propertyPath` identifying the
-field. Endpoint-specific configuration URNs are compared as the same product type.
-A stated contract term must also agree with the quote.
+Each item must describe the product its quote item priced, which is also checked
+against that item's POQ item: see
+[the same product through the flow](#the-same-product-through-the-flow).
 
 Only a quote in `approved.orderable`, and still inside its `validFor` window, may be
 ordered. Placing the Order moves it to
@@ -611,6 +2556,29 @@ ordered. Placing the Order moves it to
 `declined` and `inProgress`, return `422 invalidValue` on the quote reference.
 The state check and Order writes are enforced in one transaction, including when
 Orders arrive concurrently. Request a new quote for another order.
+
+#### Order states
+
+An order is answered `acknowledged`, and Cegecom moves it from there; a buyer cannot
+set it. The usual path is `acknowledged` -> `inProgress` -> `completed`.
+
+| State | Meaning | Final |
+|---|---|---|
+| `acknowledged` | received and accepted for processing; nothing delivered yet | |
+| `inProgress` | being delivered. A delay is explained in the latest `stateChange` entry's `changeReason`; the state stays `inProgress` | |
+| `held.assessingCharge` | paused while an additional charge is assessed | |
+| `partial` | some items delivered and others not | |
+| `completed` | delivered | yes |
+| `failed` | could not be delivered | yes |
+| `rejected` | not accepted for delivery | yes |
+| `cancelled` | cancelled before delivery | yes |
+
+There are no notifications: retrieve the order with `GET /productOrder/{id}` to follow
+it. Delivery takes weeks (the quote states the installation interval), so checking
+each open order a few times a day is enough. Read `state` and `stateChange`; an HTTP
+`200` only means the read succeeded. Each item's state follows the order's
+(`held.assessingCharge` shows as `held` on an item), except in `partial`, where every
+item keeps its own.
 
 ---
 
@@ -673,1791 +2641,11 @@ list.
 | Field | Use it as |
 |---|---|
 | `id` | `product.productOffering.id` |
-| `productConfigurationType` | `product.productConfiguration.@type`. For Carrier Ethernet, the URN for the endpoint you are calling - each endpoint accepts only its own |
+| `productConfigurationType` | `product.productConfiguration.@type`. For Connect-Ethernet, the URN for the endpoint you are calling - each endpoint accepts only its own |
 | `bandwidth` | the rates your request must state, in Mbps |
 | `terms` | the contract terms, in months, you can quote |
 | `soldSeparately` | `false` for the UNI: quote and order it together with an Access E-Line, never alone. It carries no term or bandwidth |
 | `options` | Online-Business and Online-Corporate only. Put `prefix` in the property `field` names. The option marked `default` is what you get when you state no WAN prefix |
-
----
-
-## Worked integration example
-
-This example requests Online-Business at 1000 Mbps down / 500 Mbps up for 12 months.
-
-**For Online-Corporate, follow the same steps** with three changes to every item's
-`product`, in the POQ, the quote and the order alike:
-
-| | Online-Business (this example) | Online-Corporate |
-|---|---|---|
-| `productConfiguration.@type` | `BROADBAND` | `DIA` |
-| `productOffering.id` | `ONLINE-BUSINESS-1000/500`: download / upload | `ONLINE-CORPORATE-200`: one rate, both directions |
-| egress and ingress `irValue` | `1000` and `500` | both `200` |
-
-Everything else, the IPv4 prefix options included, is the same. Take the offering ids
-and terms from [`GET /productOffering`](#product-catalogue).
-Confirm the offering and term with Cegecom; an example does not establish that a
-product is available at your address. Requests and responses are illustrative: the
-responses were captured on staging, with ids, S-VLANs and amounts replaced.
-
-Replace `ADDRESS_ID`, `POQ_ID`, `QUOTE_ID` and `ORDER_ID` with values returned in
-your own flow. They are placeholders, not ids to send unchanged. Treat returned ids
-as opaque strings and send them back exactly as received.
-Use a new `externalId` for each new resource within its resource type.
-
-For GET commands, also assign the returned resource ids to shell variables, for example
-`POQ_ID="<returned POQ id>"`, `QUOTE_ID="<returned quote id>"` and
-`ORDER_ID="<returned order id>"`. These variables do not substitute values inside
-the JSON files; replace the placeholders in each file before sending it.
-
-The shell commands below use Bash and `curl`. Set your assigned URL and API key:
-
-```bash
-BASE="https://<host>/<stage>/billie"
-KEY="<your API key value>"
-```
-
-### 1. Validate the address
-
-Save this as `address-request.json`, replacing the address with the installation
-address you want to validate:
-
-```json
-{
-  "provideAlternative": true,
-  "submittedGeographicAddress": {
-    "@type": "FieldedAddress",
-    "streetName": "Rue de Gibraltar",
-    "streetNr": "18",
-    "postcode": "1624",
-    "city": "Luxembourg",
-    "country": "Luxembourg"
-  }
-}
-```
-
-```bash
-curl -sS -X POST "$BASE/geographicAddressValidation" \
-  -H "x-api-key: $KEY" -H "Content-Type: application/json" \
-  --data-binary @address-request.json
-```
-
-For `validationResult: "success"`, copy `bestMatchGeographicAddress.id` to
-`ADDRESS_ID`. The response:
-
-```json
-{
-  "validationResult": "success",
-  "provideAlternative": true,
-  "submittedGeographicAddress": {
-    "@type": "FieldedAddress",
-    "streetName": "Rue de Gibraltar",
-    "streetNr": "18",
-    "postcode": "1624",
-    "city": "Luxembourg",
-    "country": "Luxembourg"
-  },
-  "bestMatchGeographicAddress": {
-    "@type": "FieldedAddress",
-    "id": "ADDRESS_ID",
-    "href": "https://<host>/<stage>/billie/geographicAddress/ADDRESS_ID",
-    "streetName": "RUE DE GIBRALTAR",
-    "streetNr": "18",
-    "postcode": "1624",
-    "city": "LUXEMBOURG",
-    "country": "Luxembourg",
-    "hasPublicSite": false,
-    "allowsNewSite": true
-  },
-  "alternateGeographicAddress": []
-}
-```
-
-An HTTP 200 alone does not mean the address matched. Check `validationResult`:
-`partial` means no match but alternatives in `alternateGeographicAddress` - review
-one before using its id; `fail` means neither. Do not proceed with a fabricated
-address id.
-
-**For a flat, office or room** rather than the whole building, add its floor and
-apartment to `submittedGeographicAddress`:
-
-```json
-{
-  "geographicSubAddress": {
-    "levelType": "FLOOR", "levelNumber": "3",
-    "subUnit": [{ "subUnitType": "FLAT", "subUnitNumber": "302" }]
-  }
-}
-```
-
-A `success` then names the unit, e.g. `696001023500100002#0000011`. Use that id as
-`ADDRESS_ID` in every step below, exactly as a building id. A `partial` lists the
-building and its units on that floor: choose one. See
-[Floors, flats and rooms](#address-validation) for how units are matched.
-
-### 2. Qualify the product
-
-Save this as `poq-request.json`, substituting the returned address id:
-
-```json
-{
-  "externalId": "buyer-demo-poq-001",
-  "instantSyncQualification": true,
-  "provideAlternative": false,
-  "relatedContactInformation": [
-    {
-      "number": "+352123456789",
-      "emailAddress": "integration@example.com",
-      "role": "buyerContactInformation",
-      "name": "Integration Contact"
-    }
-  ],
-  "productOfferingQualificationItem": [
-    {
-      "id": "BROADBAND",
-      "action": "add",
-      "product": {
-        "productOffering": {
-          "id": "ONLINE-BUSINESS-1000/500"
-        },
-        "productConfiguration": {
-          "@type": "BROADBAND",
-          "ipUni": {
-            "egressBandwidthProfileEnvelope": {
-              "cir": {
-                "irValue": 1000,
-                "irUnits": "MBPS"
-              }
-            },
-            "ingressBandwidthProfileEnvelope": {
-              "cir": {
-                "irValue": 500,
-                "irUnits": "MBPS"
-              }
-            }
-          }
-        },
-        "place": [
-          {
-            "role": "INSTALL_LOCATION",
-            "id": "ADDRESS_ID",
-            "@type": "GeographicAddressRef"
-          }
-        ]
-      }
-    }
-  ]
-}
-```
-
-```bash
-curl -sS -X POST "$BASE/productOfferingQualification" \
-  -H "x-api-key: $KEY" -H "Content-Type: application/json" \
-  --data-binary @poq-request.json
-```
-
-Copy the top-level response `id` to `POQ_ID` and retain item id `BROADBAND`.
-Check the item's `serviceabilityConfidence`, `subjectToFeasibilityCheck` and
-`installationInterval`. Read both `amount` and `units`; do not assume the interval
-is always expressed in days. A completed POQ (`done.ready`) means the assessment
-is finished; it does not mean every item is green. Discuss yellow results with
-Cegecom before committing to delivery. A red result is not a serviceable offering and
-carries no `installationInterval`; contact Cegecom for manual verification.
-
-Our seller contact is added to `relatedContactInformation`, and `wanIpv4Prefix: "/30"`
-to the configuration because no WAN prefix was asked for. `guaranteedUntilDate` is
-how long a quote may rely on this answer.
-
-<details>
-<summary>Example response (<code>201 Created</code>)</summary>
-
-```json
-{
-  "externalId": "buyer-demo-poq-001",
-  "instantSyncQualification": true,
-  "relatedContactInformation": [
-    {
-      "number": "+352123456789",
-      "emailAddress": "integration@example.com",
-      "role": "buyerContactInformation",
-      "name": "Integration Contact"
-    },
-    {
-      "number": "+352264991",
-      "emailAddress": "sales@cegecom.lu",
-      "role": "sellerContactInformation",
-      "organization": "Cegecom",
-      "name": "Cegecom Sales",
-      "postalAddress": {
-        "@type": "FieldedAddress",
-        "role": "postalAddress",
-        "streetName": "Rue Jean Piret",
-        "streetNr": "3",
-        "postcode": "2350",
-        "locality": "Gasperich",
-        "city": "Luxembourg",
-        "country": "Luxembourg"
-      }
-    }
-  ],
-  "provideAlternative": false,
-  "productOfferingQualificationItem": [
-    {
-      "id": "BROADBAND",
-      "action": "add",
-      "state": "done.ready",
-      "serviceabilityConfidence": "green",
-      "serviceabilityConfidenceReason": "Serviceable (bitstream profile available)",
-      "subjectToFeasibilityCheck": false,
-      "stateChange": [
-        {
-          "changeReason": "POQ item processing completed.",
-          "changeDate": "2026-11-30T13:07:18.228495+00:00",
-          "state": "done.ready"
-        }
-      ],
-      "product": {
-        "productOffering": {
-          "id": "ONLINE-BUSINESS-1000/500"
-        },
-        "productConfiguration": {
-          "@type": "BROADBAND",
-          "ipUni": {
-            "egressBandwidthProfileEnvelope": {
-              "cir": {
-                "irValue": 1000,
-                "irUnits": "MBPS"
-              }
-            },
-            "ingressBandwidthProfileEnvelope": {
-              "cir": {
-                "irValue": 500,
-                "irUnits": "MBPS"
-              }
-            }
-          },
-          "wanIpv4Prefix": "/30"
-        },
-        "place": [
-          {
-            "role": "INSTALL_LOCATION",
-            "id": "ADDRESS_ID",
-            "@type": "GeographicAddressRef"
-          }
-        ]
-      },
-      "terminationError": [],
-      "alternateProductOfferingProposal": [],
-      "installationInterval": {
-        "amount": 40,
-        "units": "businessDays"
-      },
-      "guaranteedUntilDate": "2027-11-30T13:07:22.608591Z"
-    }
-  ],
-  "effectiveQualificationDate": "2026-11-30T13:07:22.608620Z",
-  "expectedPOQCompletionDate": "2026-11-30T13:07:22.608620Z",
-  "stateChange": [
-    {
-      "changeReason": "POQ processing completed",
-      "changeDate": "2026-11-30T13:07:22.608620Z",
-      "state": "done.ready"
-    }
-  ],
-  "href": "https://<host>/<stage>/billie/productOfferingQualification/POQ_ID",
-  "id": "POQ_ID",
-  "state": "done.ready"
-}
-```
-
-</details>
-
-### 3. Request a quote
-
-Save this as `quote-request.json`, substituting `ADDRESS_ID` and `POQ_ID`:
-
-```json
-{
-  "externalId": "buyer-demo-quote-001",
-  "buyerRequestedQuoteLevel": "firm",
-  "instantSyncQuote": true,
-  "relatedContactInformation": [
-    {
-      "number": "+352123456789",
-      "emailAddress": "integration@example.com",
-      "role": "buyerContactInformation",
-      "name": "Integration Contact"
-    }
-  ],
-  "quoteItem": [
-    {
-      "action": "add",
-      "id": "item-1",
-      "requestedQuoteItemTerm": {
-        "duration": {
-          "amount": 12,
-          "units": "calendarMonths"
-        }
-      },
-      "product": {
-        "place": [
-          {
-            "role": "INSTALL_LOCATION",
-            "id": "ADDRESS_ID",
-            "@type": "GeographicAddressRef"
-          }
-        ],
-        "productOffering": {
-          "id": "ONLINE-BUSINESS-1000/500"
-        },
-        "productConfiguration": {
-          "@type": "BROADBAND",
-          "ipUni": {
-            "egressBandwidthProfileEnvelope": {
-              "cir": {
-                "irValue": 1000,
-                "irUnits": "MBPS"
-              }
-            },
-            "ingressBandwidthProfileEnvelope": {
-              "cir": {
-                "irValue": 500,
-                "irUnits": "MBPS"
-              }
-            }
-          }
-        }
-      },
-      "productOfferingQualificationItem": {
-        "id": "BROADBAND",
-        "productOfferingQualificationId": "POQ_ID"
-      }
-    }
-  ]
-}
-```
-
-```bash
-curl -sS -X POST "$BASE/quote" \
-  -H "x-api-key: $KEY" -H "Content-Type: application/json" \
-  --data-binary @quote-request.json
-```
-
-The POQ item id (`BROADBAND`) and quote item id (`item-1`) identify different
-items. The POQ reference needs both `productOfferingQualificationId` and `id`.
-Copy the quote's top-level `id` to `QUOTE_ID`; retain its item id `item-1`.
-Review the returned prices, currency, term, quote level, installation interval and
-validity window. Use the returned figures; no fixed price is implied by this example.
-
-`quoteItemPrice` holds one `nonRecurring` (installation) and one `recurring`
-(monthly) charge, without tax (`dutyFreeAmount`). `quoteLevel` is `firm` because
-the POQ item was green.
-
-<details>
-<summary>Example response (<code>201 Created</code>)</summary>
-
-```json
-{
-  "id": "QUOTE_ID",
-  "href": "https://<host>/<stage>/billie/quote/QUOTE_ID",
-  "state": "approved.orderable",
-  "quoteLevel": "firm",
-  "externalId": "buyer-demo-quote-001",
-  "buyerRequestedQuoteLevel": "firm",
-  "instantSyncQuote": true,
-  "effectiveQuoteCompletionDate": "2026-11-30T13:07:35.228200Z",
-  "expectedQuoteCompletionDate": "2026-11-30T13:09:35.228200Z",
-  "quoteDate": "2026-11-30T13:07:35.228200Z",
-  "validFor": {
-    "startDateTime": "2026-11-30T13:07:35.228200Z",
-    "endDateTime": "2027-02-28T13:07:35.228200Z"
-  },
-  "relatedContactInformation": [
-    {
-      "number": "+352123456789",
-      "emailAddress": "integration@example.com",
-      "role": "buyerContactInformation",
-      "name": "Integration Contact"
-    },
-    {
-      "number": "+352264991",
-      "emailAddress": "sales@cegecom.lu",
-      "role": "sellerContactInformation",
-      "organization": "Cegecom",
-      "name": "Cegecom Sales",
-      "postalAddress": {
-        "@type": "FieldedAddress",
-        "role": "postalAddress",
-        "streetName": "Rue Jean Piret",
-        "streetNr": "3",
-        "postcode": "2350",
-        "locality": "Gasperich",
-        "city": "Luxembourg",
-        "country": "Luxembourg"
-      }
-    }
-  ],
-  "note": [],
-  "quoteItem": [
-    {
-      "id": "item-1",
-      "action": "add",
-      "state": "approved.orderable",
-      "subjectToFeasibilityCheck": false,
-      "quoteItemInstallationInterval": {
-        "amount": 40,
-        "units": "businessDays"
-      },
-      "product": {
-        "place": [
-          {
-            "role": "INSTALL_LOCATION",
-            "id": "ADDRESS_ID",
-            "@type": "GeographicAddressRef"
-          }
-        ],
-        "productOffering": {
-          "id": "ONLINE-BUSINESS-1000/500"
-        },
-        "productConfiguration": {
-          "@type": "BROADBAND",
-          "ipUni": {
-            "egressBandwidthProfileEnvelope": {
-              "cir": {
-                "irValue": 1000,
-                "irUnits": "MBPS"
-              }
-            },
-            "ingressBandwidthProfileEnvelope": {
-              "cir": {
-                "irValue": 500,
-                "irUnits": "MBPS"
-              }
-            }
-          },
-          "wanIpv4Prefix": "/30"
-        },
-        "productRelationship": []
-      },
-      "requestedQuoteItemTerm": {
-        "duration": {
-          "amount": 12,
-          "units": "calendarMonths"
-        }
-      },
-      "quoteItemTerm": [
-        {
-          "duration": {
-            "amount": 12,
-            "units": "calendarMonths"
-          },
-          "rollInterval": {
-            "amount": 1,
-            "units": "calendarMonths"
-          }
-        }
-      ],
-      "quoteItemPrice": [
-        {
-          "name": "Installation Fee",
-          "description": "One-time installation and setup fee",
-          "priceType": "nonRecurring",
-          "price": {
-            "dutyFreeAmount": {
-              "value": 100.0,
-              "unit": "EUR"
-            }
-          }
-        },
-        {
-          "name": "Monthly Service Fee",
-          "description": "1000/500 Mbps service monthly fee",
-          "priceType": "recurring",
-          "recurringChargePeriod": "month",
-          "price": {
-            "dutyFreeAmount": {
-              "value": 50.0,
-              "unit": "EUR"
-            }
-          }
-        }
-      ],
-      "note": [],
-      "relatedContactInformation": [],
-      "quoteItemRelationship": [],
-      "terminationError": [],
-      "productOfferingQualificationItem": {
-        "id": "BROADBAND",
-        "productOfferingQualificationId": "POQ_ID"
-      }
-    }
-  ],
-  "stateChange": [
-    {
-      "state": "approved.orderable",
-      "changeDate": "2026-11-30T13:07:35.228200Z",
-      "changeReason": "Quote processing completed successfully."
-    }
-  ]
-}
-```
-
-</details>
-
-### 4. Place an order
-
-**This step places an order and accepts its quote.** Run it only when you intend
-to order, using the agreed integration environment for testing.
-
-Save this as `order-request.json`, substituting `QUOTE_ID`:
-
-```json
-{
-  "externalId": "buyer-demo-order-001",
-  "relatedContactInformation": [
-    {
-      "role": "productOrderContact",
-      "name": "Integration Contact",
-      "emailAddress": "integration@example.com",
-      "number": "+352123456789"
-    }
-  ],
-  "productOrderItem": [
-    {
-      "id": "item-1",
-      "action": "add",
-      "product": {
-        "place": [
-          {
-            "role": "INSTALL_LOCATION",
-            "id": "ADDRESS_ID",
-            "@type": "GeographicAddressRef"
-          }
-        ],
-        "productOffering": {
-          "id": "ONLINE-BUSINESS-1000/500"
-        },
-        "productConfiguration": {
-          "@type": "BROADBAND",
-          "ipUni": {
-            "egressBandwidthProfileEnvelope": {
-              "cir": {
-                "irValue": 1000,
-                "irUnits": "MBPS"
-              }
-            },
-            "ingressBandwidthProfileEnvelope": {
-              "cir": {
-                "irValue": 500,
-                "irUnits": "MBPS"
-              }
-            }
-          }
-        }
-      },
-      "quoteItem": {
-        "id": "item-1",
-        "quoteId": "QUOTE_ID"
-      }
-    }
-  ]
-}
-```
-
-```bash
-curl -sS -X POST "$BASE/productOrder" \
-  -H "x-api-key: $KEY" -H "Content-Type: application/json" \
-  --data-binary @order-request.json
-```
-
-Send the same product offering, configuration, location and product relationships
-as the referenced quote item. Every configuration attribute is compared, including
-both bandwidth values and their individual units. Optional fields must match in
-presence and value; values are not inherited from the quote. A quote reference alone
-is insufficient. A stated contract term must also agree with the quote.
-
-<details>
-<summary>Example response (<code>201 Created</code>)</summary>
-
-```json
-{
-  "id": "ORDER_ID",
-  "href": "https://<host>/<stage>/billie/productOrder/ORDER_ID",
-  "externalId": "buyer-demo-order-001",
-  "state": "acknowledged",
-  "orderDate": "2026-11-30T13:07:36.007931+00:00",
-  "productOrderItem": [
-    {
-      "id": "item-1",
-      "action": "add",
-      "product": {
-        "place": [
-          {
-            "role": "INSTALL_LOCATION",
-            "id": "ADDRESS_ID",
-            "@type": "GeographicAddressRef"
-          }
-        ],
-        "productOffering": {
-          "id": "ONLINE-BUSINESS-1000/500"
-        },
-        "productConfiguration": {
-          "@type": "BROADBAND",
-          "ipUni": {
-            "egressBandwidthProfileEnvelope": {
-              "cir": {
-                "irValue": 1000,
-                "irUnits": "MBPS"
-              }
-            },
-            "ingressBandwidthProfileEnvelope": {
-              "cir": {
-                "irValue": 500,
-                "irUnits": "MBPS"
-              }
-            }
-          },
-          "wanIpv4Prefix": "/30"
-        }
-      },
-      "quoteItem": {
-        "id": "item-1",
-        "quoteId": "QUOTE_ID"
-      },
-      "state": "acknowledged"
-    }
-  ],
-  "stateChange": [
-    {
-      "state": "acknowledged",
-      "changeDate": "2026-11-30T13:07:36.007931+00:00",
-      "reason": "Order received"
-    }
-  ],
-  "note": [],
-  "relatedContactInformation": [
-    {
-      "role": "productOrderContact",
-      "name": "Integration Contact",
-      "emailAddress": "integration@example.com",
-      "number": "+352123456789"
-    },
-    {
-      "number": "+352264991",
-      "emailAddress": "sales@cegecom.lu",
-      "role": "sellerContact",
-      "organization": "Cegecom",
-      "name": "Cegecom Sales",
-      "postalAddress": {
-        "@type": "FieldedAddress",
-        "role": "postalAddress",
-        "streetName": "Rue Jean Piret",
-        "streetNr": "3",
-        "postcode": "2350",
-        "locality": "Gasperich",
-        "city": "Luxembourg",
-        "country": "Luxembourg"
-      }
-    }
-  ]
-}
-```
-
-</details>
-
-The initial order response has `state: "acknowledged"`. Copy its top-level `id` to
-`ORDER_ID`; acknowledgment means receipt, not completion of provisioning.
-The referenced quote moves to `accepted`. Retrieve the order to follow delivery:
-
-```bash
-curl -sS "$BASE/productOrder/$ORDER_ID" -H "x-api-key: $KEY"
-```
-
-Common later order states include `inProgress`, `completed`, `failed` and `rejected`.
-Use the returned `state` and `stateChange` information; do not interpret all HTTP 200
-responses as completed orders. A buyer cannot set order state through this API.
-
-### 5. Decline an unneeded quote instead of ordering it
-
-For an orderable quote that you have not ordered, save this as `decline-request.json`:
-
-```json
-{ "quoteId": "QUOTE_ID", "reason": "Alternative offer selected" }
-```
-
-```bash
-curl -sS -X POST "$BASE/rejectQuote" \
-  -H "x-api-key: $KEY" -H "Content-Type: application/json" \
-  --data-binary @decline-request.json
-```
-
-Declining is an alternative to ordering, not a way to undo step 4. An accepted quote
-cannot be declined. Retrieve the quote to confirm its resulting state.
-
----
-
-## Retrieval and filtering
-
-Use resource ids for individual GETs and your own `externalId` for collection filters:
-
-```bash
-curl -sS "$BASE/productOfferingQualification/$POQ_ID" -H "x-api-key: $KEY"
-curl -sS "$BASE/quote/$QUOTE_ID" -H "x-api-key: $KEY"
-curl -sS "$BASE/productOrder/$ORDER_ID" -H "x-api-key: $KEY"
-
-curl -sS -G "$BASE/productOfferingQualification" -H "x-api-key: $KEY" \
-  --data-urlencode "externalId=buyer-demo-poq-001"
-curl -sS -G "$BASE/quote" -H "x-api-key: $KEY" \
-  --data-urlencode "externalId=buyer-demo-quote-001"
-curl -sS -G "$BASE/productOrder" -H "x-api-key: $KEY" \
-  --data-urlencode "externalId=buyer-demo-order-001"
-```
-
-Filters match the complete reference exactly within your buyer's records. URL-encode
-query values, especially spaces, `#`, `+`, `&` and `/`; `--data-urlencode` does this.
-Do not put `externalId` in the resource-id path segment.
-
-A collection returns an array of summaries; follow an entry's `href` or GET its `id`
-for the full resource. No match returns `200 []`. An illustrative order listing is:
-
-```json
-[
-  {
-    "id": "ORDER_ID",
-    "externalId": "buyer-demo-order-001",
-    "state": "acknowledged",
-    "orderDate": "2026-10-12T10:00:00Z",
-    "href": "https://<host>/<stage>/billie/productOrder/ORDER_ID"
-  }
-]
-```
-
-To list a page, use nonnegative `offset` and a positive `limit` (default 50):
-
-```bash
-curl -sS -G "$BASE/productOrder" -H "x-api-key: $KEY" \
-  --data-urlencode "limit=10" --data-urlencode "offset=0"
-```
-
-All three collections accept `externalId`, `state`, `projectId`, `limit` and `offset`.
-Only send `projectId` when you assigned one on creation. **Current limitation:** when
-`externalId` is present, `state` is not applied. Filter the returned summaries by state
-on your side if needed. Pagination has no cursor or total-count response, and filtered
-pages can be shorter than requested; do not treat a short page as a complete export.
-
-### Recovering after a timeout
-
-A lost response does not prove a create failed. Retain the `externalId` you sent and
-query the relevant collection before resending. An empty result immediately after a
-create may be temporary; allow a short delay and check again. A duplicate reference
-is refused rather than returning the original create response, so this is not a
-general idempotency-key mechanism. In particular, do not retry an uncertain order
-with a new reference or quote without first confirming its outcome with Cegecom.
-
----
-
-## Carrier Ethernet integration
-
-Connect-Ethernet uses the Billie Operator UNI and Access E-Line configurations; the
-fields we act on are listed under
-[The MEF specification and optional fields](#the-mef-specification-and-optional-fields).
-
-An Access E-Line is quoted with the Operator UNI it terminates on. The POQ may ask
-in specification mode; use Cegecom's agreed specification identifiers and handover
-reference. The current names used by this API are `UNISpec` and `ELineSpec`.
-The following 100 Mbps symmetric POQ is a complete request template. Replace
-`ADDRESS_ID` and `ENNI_ID`; the VLAN values and physical link are examples
-and must match the service agreed with Cegecom. The ENNI S-VLAN (`100` below) must
-be free on your ENNI; see
-[S-VLANs on the ENNI](#s-vlans-on-the-enni).
-
-```json
-{
-  "productOfferingQualificationItem": [
-    {
-      "product": {
-        "productSpecification": {
-          "id": "UNISpec"
-        },
-        "productConfiguration": {
-          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:poq",
-          "listofPhysicalLinks": [
-            {
-              "uniConnectorType": "LC",
-              "id": "LC__1000BASE_LX",
-              "physicalLink": "1000BASE_LX"
-            }
-          ]
-        },
-        "place": [
-          {
-            "@type": "GeographicSiteRef",
-            "id": "ADDRESS_ID",
-            "role": "INSTALL_LOCATION"
-          }
-        ]
-      },
-      "action": "add",
-      "id": "1"
-    },
-    {
-      "product": {
-        "productSpecification": {
-          "id": "ELineSpec"
-        },
-        "productConfiguration": {
-          "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:poq",
-          "listOfClassOfServiceNames": [
-            "Basic"
-          ],
-          "uniEp": {
-            "ovcEndPointMap": {
-              "mapType": "FORM_U",
-              "ovcEndPointMapFormU": [
-                200
-              ]
-            },
-            "ingressBandwidthProfilePerClassOfServiceName": [
-              {
-                "classOfServiceName": "Basic",
-                "bwpFlow": {
-                  "cir": {
-                    "irValue": 100,
-                    "irUnits": "MBPS"
-                  },
-                  "envelopeId": "1234567890"
-                }
-              }
-            ]
-          },
-          "enniEp": {
-            "ovcEndPointMap": {
-              "mapType": "FORM_E",
-              "ovcEndPointMapFormE": [
-                100
-              ]
-            },
-            "ingressBandwidthProfilePerClassOfServiceName": [
-              {
-                "classOfServiceName": "Basic",
-                "bwpFlow": {
-                  "cir": {
-                    "irValue": 100,
-                    "irUnits": "MBPS"
-                  },
-                  "envelopeId": "1234567890"
-                }
-              }
-            ]
-          }
-        },
-        "productRelationship": [
-          {
-            "relationshipType": "ENNI_REFERENCE",
-            "id": "ENNI_ID"
-          }
-        ]
-      },
-      "qualificationItemRelationship": [
-        {
-          "relationshipType": "UNI_REFERENCE",
-          "id": "1"
-        }
-      ],
-      "action": "add",
-      "id": "2"
-    }
-  ],
-  "externalId": "buyer-demo-ce-poq-001",
-  "instantSyncQualification": true,
-  "relatedContactInformation": [
-    {
-      "number": "+352123456789",
-      "emailAddress": "integration@example.com",
-      "role": "buyerContactInformation",
-      "name": "Integration Contact"
-    }
-  ],
-  "provideAlternative": false
-}
-```
-
-`qualificationItemRelationship` on item `2` points to item `1`, letting the E-Line
-use the UNI's installation location. `productRelationship` names the existing ENNI,
-not another request item. The ENNI must be authorised for the API key used for the
-request; ask your Cegecom contact to associate the handover with your credentials.
-You do not supply an ownership field in the payload. An unknown or unauthorised ENNI
-returns `422 referenceNotFound`.
-
-Save the POQ template as `ce-poq-request.json` and submit it:
-
-```bash
-curl -sS -X POST "$BASE/productOfferingQualification" \
-  -H "x-api-key: $KEY" -H "Content-Type: application/json" \
-  --data-binary @ce-poq-request.json
-```
-
-Keep both item results and the top-level POQ `id` as `CE_POQ_ID`. Replace
-`ENNI_ID` with the reference supplied by Cegecom, preserving its exact value.
-Where Cegecom supplies a composite reference, use the complete `<buyer-ref>#<seller-ref>`
-value. Do not confuse the ENNI reference with your API key or a request item id.
-
-In specification mode the answer names the offering we chose for each item, in
-`product.productOffering.id`: `CONNECT-ETHERNET-UNI` and `CONNECT-ETHERNET-100` here.
-Those are the ids the quote must name.
-
-<details>
-<summary>Example response (<code>201 Created</code>)</summary>
-
-```json
-{
-  "externalId": "buyer-demo-ce-poq-001",
-  "instantSyncQualification": true,
-  "relatedContactInformation": [
-    {
-      "number": "+352123456789",
-      "emailAddress": "integration@example.com",
-      "role": "buyerContactInformation",
-      "name": "Integration Contact"
-    },
-    {
-      "number": "+352264991",
-      "emailAddress": "sales@cegecom.lu",
-      "role": "sellerContactInformation",
-      "organization": "Cegecom",
-      "name": "Cegecom Sales",
-      "postalAddress": {
-        "@type": "FieldedAddress",
-        "role": "postalAddress",
-        "streetName": "Rue Jean Piret",
-        "streetNr": "3",
-        "postcode": "2350",
-        "locality": "Gasperich",
-        "city": "Luxembourg",
-        "country": "Luxembourg"
-      }
-    }
-  ],
-  "provideAlternative": false,
-  "productOfferingQualificationItem": [
-    {
-      "id": "1",
-      "action": "add",
-      "state": "done.ready",
-      "serviceabilityConfidence": "green",
-      "serviceabilityConfidenceReason": "Serviceable (fiber in service)",
-      "subjectToFeasibilityCheck": false,
-      "stateChange": [
-        {
-          "changeReason": "POQ item processing completed.",
-          "changeDate": "2026-11-26T14:56:29.308376+00:00",
-          "state": "done.ready"
-        }
-      ],
-      "product": {
-        "productSpecification": {
-          "id": "UNISpec"
-        },
-        "productConfiguration": {
-          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:poq",
-          "listofPhysicalLinks": [
-            {
-              "uniConnectorType": "LC",
-              "id": "LC__1000BASE_LX",
-              "physicalLink": "1000BASE_LX"
-            }
-          ]
-        },
-        "place": [
-          {
-            "@type": "GeographicSiteRef",
-            "id": "ADDRESS_ID",
-            "role": "INSTALL_LOCATION"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-UNI"
-        }
-      },
-      "terminationError": [],
-      "alternateProductOfferingProposal": [],
-      "installationInterval": {
-        "amount": 40,
-        "units": "businessDays"
-      },
-      "guaranteedUntilDate": "2027-11-26T14:56:29.708307Z"
-    },
-    {
-      "id": "2",
-      "action": "add",
-      "state": "done.ready",
-      "serviceabilityConfidence": "green",
-      "serviceabilityConfidenceReason": "On-Net",
-      "subjectToFeasibilityCheck": false,
-      "stateChange": [
-        {
-          "changeReason": "POQ item processing completed.",
-          "changeDate": "2026-11-26T14:56:29.308376+00:00",
-          "state": "done.ready"
-        }
-      ],
-      "product": {
-        "productSpecification": {
-          "id": "ELineSpec"
-        },
-        "productConfiguration": {
-          "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:poq",
-          "listOfClassOfServiceNames": [
-            "Basic"
-          ],
-          "uniEp": {
-            "ovcEndPointMap": {
-              "mapType": "FORM_U",
-              "ovcEndPointMapFormU": [
-                200
-              ]
-            },
-            "ingressBandwidthProfilePerClassOfServiceName": [
-              {
-                "classOfServiceName": "Basic",
-                "bwpFlow": {
-                  "cir": {
-                    "irValue": 100,
-                    "irUnits": "MBPS"
-                  },
-                  "envelopeId": "1234567890"
-                }
-              }
-            ]
-          },
-          "enniEp": {
-            "ovcEndPointMap": {
-              "mapType": "FORM_E",
-              "ovcEndPointMapFormE": [
-                100
-              ]
-            },
-            "ingressBandwidthProfilePerClassOfServiceName": [
-              {
-                "classOfServiceName": "Basic",
-                "bwpFlow": {
-                  "cir": {
-                    "irValue": 100,
-                    "irUnits": "MBPS"
-                  },
-                  "envelopeId": "1234567890"
-                }
-              }
-            ]
-          }
-        },
-        "productRelationship": [
-          {
-            "relationshipType": "ENNI_REFERENCE",
-            "id": "ENNI_ID"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-100"
-        }
-      },
-      "terminationError": [],
-      "alternateProductOfferingProposal": [],
-      "installationInterval": {
-        "amount": 40,
-        "units": "businessDays"
-      },
-      "qualificationItemRelationship": [
-        {
-          "relationshipType": "UNI_REFERENCE",
-          "id": "1"
-        }
-      ],
-      "guaranteedUntilDate": "2027-11-26T14:56:30.108501Z"
-    }
-  ],
-  "effectiveQualificationDate": "2026-11-26T14:56:30.108528Z",
-  "expectedPOQCompletionDate": "2026-11-26T14:56:30.108528Z",
-  "stateChange": [
-    {
-      "changeReason": "POQ processing completed",
-      "changeDate": "2026-11-26T14:56:30.108528Z",
-      "state": "done.ready"
-    }
-  ],
-  "href": "https://<host>/<stage>/billie/productOfferingQualification/CE_POQ_ID",
-  "id": "CE_POQ_ID",
-  "state": "done.ready"
-}
-```
-
-</details>
-
-### Carrier Ethernet quote
-
-Save this as `ce-quote-request.json`. Substitute `ADDRESS_ID`, `ENNI_ID` and
-`CE_POQ_ID`. Take the actual offering ids from the POQ response; this template shows
-the 100 Mbps offering. Configuration URNs now end in `:quote`, and the item
-relationship is `quoteItemRelationship`.
-
-```json
-{
-  "externalId": "buyer-demo-ce-quote-001",
-  "instantSyncQuote": true,
-  "buyerRequestedQuoteLevel": "firm",
-  "quoteItem": [
-    {
-      "product": {
-        "productConfiguration": {
-          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:quote",
-          "listofPhysicalLinks": [
-            {
-              "uniConnectorType": "LC",
-              "id": "LC__1000BASE_LX",
-              "physicalLink": "1000BASE_LX"
-            }
-          ]
-        },
-        "place": [
-          {
-            "@type": "GeographicSiteRef",
-            "id": "ADDRESS_ID",
-            "role": "INSTALL_LOCATION"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-UNI"
-        }
-      },
-      "action": "add",
-      "id": "1",
-      "productOfferingQualificationItem": {
-        "productOfferingQualificationId": "CE_POQ_ID",
-        "id": "1"
-      },
-      "requestedQuoteItemTerm": {
-        "duration": {
-          "amount": 12,
-          "units": "calendarMonths"
-        }
-      }
-    },
-    {
-      "product": {
-        "productConfiguration": {
-          "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:quote",
-          "listOfClassOfServiceNames": [
-            "Basic"
-          ],
-          "uniEp": {
-            "ovcEndPointMap": {
-              "mapType": "FORM_U",
-              "ovcEndPointMapFormU": [
-                200
-              ]
-            },
-            "ingressBandwidthProfilePerClassOfServiceName": [
-              {
-                "classOfServiceName": "Basic",
-                "bwpFlow": {
-                  "cir": {
-                    "irValue": 100,
-                    "irUnits": "MBPS"
-                  },
-                  "envelopeId": "1234567890"
-                }
-              }
-            ]
-          },
-          "enniEp": {
-            "ovcEndPointMap": {
-              "mapType": "FORM_E",
-              "ovcEndPointMapFormE": [
-                100
-              ]
-            },
-            "ingressBandwidthProfilePerClassOfServiceName": [
-              {
-                "classOfServiceName": "Basic",
-                "bwpFlow": {
-                  "cir": {
-                    "irValue": 100,
-                    "irUnits": "MBPS"
-                  },
-                  "envelopeId": "1234567890"
-                }
-              }
-            ]
-          }
-        },
-        "productRelationship": [
-          {
-            "relationshipType": "ENNI_REFERENCE",
-            "id": "ENNI_ID"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-100"
-        }
-      },
-      "action": "add",
-      "id": "2",
-      "quoteItemRelationship": [
-        {
-          "relationshipType": "UNI_REFERENCE",
-          "id": "1"
-        }
-      ],
-      "productOfferingQualificationItem": {
-        "productOfferingQualificationId": "CE_POQ_ID",
-        "id": "2"
-      },
-      "requestedQuoteItemTerm": {
-        "duration": {
-          "amount": 12,
-          "units": "calendarMonths"
-        }
-      }
-    }
-  ]
-}
-```
-
-```bash
-curl -sS -X POST "$BASE/quote" \
-  -H "x-api-key: $KEY" -H "Content-Type: application/json" \
-  --data-binary @ce-quote-request.json
-```
-
-Retain the top-level `id` as `CE_QUOTE_ID` and item ids `1` and `2`. Each item
-references its own POQ item, while both reference the same POQ resource. The
-E-Line's `UNI_REFERENCE` points to the UNI item `1` within this quote. Review the
-E-Line's price and term; the UNI's `quoteItemPrice: []` means no separate charge is
-quoted for the port.
-
-<details>
-<summary>Example response, retrieved with <code>GET /quote/{id}</code> after the order below was placed: the POST answered <code>approved.orderable</code> with the first <code>stateChange</code> entry only</summary>
-
-```json
-{
-  "id": "CE_QUOTE_ID",
-  "href": "https://<host>/<stage>/billie/quote/CE_QUOTE_ID",
-  "state": "accepted",
-  "quoteLevel": "firm",
-  "externalId": "buyer-demo-ce-quote-001",
-  "buyerRequestedQuoteLevel": "firm",
-  "instantSyncQuote": true,
-  "effectiveQuoteCompletionDate": "2026-11-26T14:56:30.828588Z",
-  "expectedQuoteCompletionDate": "2026-11-26T14:58:30.828588Z",
-  "quoteDate": "2026-11-26T14:56:30.828588Z",
-  "validFor": {
-    "startDateTime": "2026-11-26T14:56:30.828588Z",
-    "endDateTime": "2027-02-24T14:56:30.828588Z"
-  },
-  "relatedContactInformation": [
-    {
-      "number": "+352264991",
-      "emailAddress": "sales@cegecom.lu",
-      "role": "sellerContactInformation",
-      "organization": "Cegecom",
-      "name": "Cegecom Sales",
-      "postalAddress": {
-        "@type": "FieldedAddress",
-        "role": "postalAddress",
-        "streetName": "Rue Jean Piret",
-        "streetNr": "3",
-        "postcode": "2350",
-        "locality": "Gasperich",
-        "city": "Luxembourg",
-        "country": "Luxembourg"
-      }
-    }
-  ],
-  "note": [],
-  "quoteItem": [
-    {
-      "id": "1",
-      "action": "add",
-      "state": "approved.orderable",
-      "subjectToFeasibilityCheck": false,
-      "quoteItemInstallationInterval": {
-        "amount": 40,
-        "units": "businessDays"
-      },
-      "product": {
-        "productConfiguration": {
-          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:quote",
-          "listofPhysicalLinks": [
-            {
-              "uniConnectorType": "LC",
-              "id": "LC__1000BASE_LX",
-              "physicalLink": "1000BASE_LX"
-            }
-          ]
-        },
-        "place": [
-          {
-            "@type": "GeographicSiteRef",
-            "id": "ADDRESS_ID",
-            "role": "INSTALL_LOCATION"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-UNI"
-        },
-        "productRelationship": []
-      },
-      "requestedQuoteItemTerm": {
-        "duration": {
-          "amount": 12,
-          "units": "calendarMonths"
-        }
-      },
-      "quoteItemTerm": [
-        {
-          "duration": {
-            "amount": 12,
-            "units": "calendarMonths"
-          },
-          "rollInterval": {
-            "amount": 1,
-            "units": "calendarMonths"
-          }
-        }
-      ],
-      "quoteItemPrice": [],
-      "note": [],
-      "relatedContactInformation": [],
-      "quoteItemRelationship": [],
-      "terminationError": [],
-      "productOfferingQualificationItem": {
-        "productOfferingQualificationId": "CE_POQ_ID",
-        "id": "1"
-      }
-    },
-    {
-      "id": "2",
-      "action": "add",
-      "state": "approved.orderable",
-      "subjectToFeasibilityCheck": false,
-      "quoteItemInstallationInterval": {
-        "amount": 40,
-        "units": "businessDays"
-      },
-      "product": {
-        "productConfiguration": {
-          "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:quote",
-          "listOfClassOfServiceNames": [
-            "Basic"
-          ],
-          "uniEp": {
-            "ovcEndPointMap": {
-              "mapType": "FORM_U",
-              "ovcEndPointMapFormU": [
-                200
-              ]
-            },
-            "ingressBandwidthProfilePerClassOfServiceName": [
-              {
-                "classOfServiceName": "Basic",
-                "bwpFlow": {
-                  "cir": {
-                    "irValue": 100,
-                    "irUnits": "MBPS"
-                  },
-                  "envelopeId": "1234567890"
-                }
-              }
-            ]
-          },
-          "enniEp": {
-            "ovcEndPointMap": {
-              "mapType": "FORM_E",
-              "ovcEndPointMapFormE": [
-                100
-              ]
-            },
-            "ingressBandwidthProfilePerClassOfServiceName": [
-              {
-                "classOfServiceName": "Basic",
-                "bwpFlow": {
-                  "cir": {
-                    "irValue": 100,
-                    "irUnits": "MBPS"
-                  },
-                  "envelopeId": "1234567890"
-                }
-              }
-            ]
-          }
-        },
-        "productRelationship": [
-          {
-            "relationshipType": "ENNI_REFERENCE",
-            "id": "ENNI_ID"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-100"
-        }
-      },
-      "requestedQuoteItemTerm": {
-        "duration": {
-          "amount": 12,
-          "units": "calendarMonths"
-        }
-      },
-      "quoteItemTerm": [
-        {
-          "duration": {
-            "amount": 12,
-            "units": "calendarMonths"
-          },
-          "rollInterval": {
-            "amount": 1,
-            "units": "calendarMonths"
-          }
-        }
-      ],
-      "quoteItemPrice": [
-        {
-          "name": "Installation Fee",
-          "description": "One-time installation and setup fee",
-          "priceType": "nonRecurring",
-          "price": {
-            "dutyFreeAmount": {
-              "value": 100.0,
-              "unit": "EUR"
-            }
-          }
-        },
-        {
-          "name": "Monthly Service Fee",
-          "description": "100 Mbps service monthly fee",
-          "priceType": "recurring",
-          "recurringChargePeriod": "month",
-          "price": {
-            "dutyFreeAmount": {
-              "value": 50.0,
-              "unit": "EUR"
-            }
-          }
-        }
-      ],
-      "note": [],
-      "relatedContactInformation": [],
-      "quoteItemRelationship": [
-        {
-          "relationshipType": "UNI_REFERENCE",
-          "id": "1"
-        }
-      ],
-      "terminationError": [],
-      "productOfferingQualificationItem": {
-        "productOfferingQualificationId": "CE_POQ_ID",
-        "id": "2"
-      }
-    }
-  ],
-  "stateChange": [
-    {
-      "state": "approved.orderable",
-      "changeDate": "2026-11-26T14:56:30.828588Z",
-      "changeReason": "Quote processing completed successfully."
-    },
-    {
-      "state": "accepted",
-      "changeDate": "2026-11-26T14:56:31.408696Z",
-      "changeReason": "Product Order placed against this quote"
-    }
-  ]
-}
-```
-
-</details>
-
-### Carrier Ethernet order
-
-**Submitting this request places an order.** Save this as `ce-order-request.json`,
-substituting `CE_QUOTE_ID` and the offering ids returned by the quote:
-
-```json
-{
-  "externalId": "buyer-demo-ce-order-001",
-  "relatedContactInformation": [
-    {
-      "role": "productOrderContact",
-      "name": "Integration Contact",
-      "emailAddress": "integration@example.com",
-      "number": "+352123456789"
-    }
-  ],
-  "productOrderItem": [
-    {
-      "id": "order-1",
-      "action": "add",
-      "quoteItem": {
-        "quoteId": "CE_QUOTE_ID",
-        "id": "1"
-      },
-      "product": {
-        "productConfiguration": {
-          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:order",
-          "listofPhysicalLinks": [
-            {
-              "uniConnectorType": "LC",
-              "id": "LC__1000BASE_LX",
-              "physicalLink": "1000BASE_LX"
-            }
-          ]
-        },
-        "place": [
-          {
-            "@type": "GeographicSiteRef",
-            "id": "ADDRESS_ID",
-            "role": "INSTALL_LOCATION"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-UNI"
-        }
-      }
-    },
-    {
-      "id": "order-2",
-      "action": "add",
-      "quoteItem": {
-        "quoteId": "CE_QUOTE_ID",
-        "id": "2"
-      },
-      "product": {
-        "productConfiguration": {
-          "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:order",
-          "listOfClassOfServiceNames": [
-            "Basic"
-          ],
-          "uniEp": {
-            "ovcEndPointMap": {
-              "mapType": "FORM_U",
-              "ovcEndPointMapFormU": [
-                200
-              ]
-            },
-            "ingressBandwidthProfilePerClassOfServiceName": [
-              {
-                "classOfServiceName": "Basic",
-                "bwpFlow": {
-                  "cir": {
-                    "irValue": 100,
-                    "irUnits": "MBPS"
-                  },
-                  "envelopeId": "1234567890"
-                }
-              }
-            ]
-          },
-          "enniEp": {
-            "ovcEndPointMap": {
-              "mapType": "FORM_E",
-              "ovcEndPointMapFormE": [
-                100
-              ]
-            },
-            "ingressBandwidthProfilePerClassOfServiceName": [
-              {
-                "classOfServiceName": "Basic",
-                "bwpFlow": {
-                  "cir": {
-                    "irValue": 100,
-                    "irUnits": "MBPS"
-                  },
-                  "envelopeId": "1234567890"
-                }
-              }
-            ]
-          }
-        },
-        "productRelationship": [
-          {
-            "relationshipType": "ENNI_REFERENCE",
-            "id": "ENNI_ID"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-100"
-        }
-      }
-    }
-  ]
-}
-```
-
-```bash
-curl -sS -X POST "$BASE/productOrder" \
-  -H "x-api-key: $KEY" -H "Content-Type: application/json" \
-  --data-binary @ce-order-request.json
-```
-
-The order includes both items. Its own item ids (`order-1`, `order-2`) need not match
-the quote's ids: `quoteItem.id` identifies the quote item being ordered. Both
-references must use the same quote resource id. Configuration URNs end in `:order`;
-send the full configuration from each quoted item, using the corresponding Order
-URN. Other configuration values must match the quote.
-
-<details>
-<summary>Example response (<code>201 Created</code>)</summary>
-
-```json
-{
-  "id": "CE_ORDER_ID",
-  "href": "https://<host>/<stage>/billie/productOrder/CE_ORDER_ID",
-  "externalId": "buyer-demo-ce-order-001",
-  "state": "acknowledged",
-  "orderDate": "2026-11-26T14:56:31.408256+00:00",
-  "productOrderItem": [
-    {
-      "id": "order-1",
-      "action": "add",
-      "quoteItem": {
-        "quoteId": "CE_QUOTE_ID",
-        "id": "1"
-      },
-      "product": {
-        "productConfiguration": {
-          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:order",
-          "listofPhysicalLinks": [
-            {
-              "uniConnectorType": "LC",
-              "id": "LC__1000BASE_LX",
-              "physicalLink": "1000BASE_LX"
-            }
-          ]
-        },
-        "place": [
-          {
-            "@type": "GeographicSiteRef",
-            "id": "ADDRESS_ID",
-            "role": "INSTALL_LOCATION"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-UNI"
-        }
-      },
-      "state": "acknowledged"
-    },
-    {
-      "id": "order-2",
-      "action": "add",
-      "quoteItem": {
-        "quoteId": "CE_QUOTE_ID",
-        "id": "2"
-      },
-      "product": {
-        "productConfiguration": {
-          "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:order",
-          "listOfClassOfServiceNames": [
-            "Basic"
-          ],
-          "uniEp": {
-            "ovcEndPointMap": {
-              "mapType": "FORM_U",
-              "ovcEndPointMapFormU": [
-                200
-              ]
-            },
-            "ingressBandwidthProfilePerClassOfServiceName": [
-              {
-                "classOfServiceName": "Basic",
-                "bwpFlow": {
-                  "cir": {
-                    "irValue": 100,
-                    "irUnits": "MBPS"
-                  },
-                  "envelopeId": "1234567890"
-                }
-              }
-            ]
-          },
-          "enniEp": {
-            "ovcEndPointMap": {
-              "mapType": "FORM_E",
-              "ovcEndPointMapFormE": [
-                100
-              ]
-            },
-            "ingressBandwidthProfilePerClassOfServiceName": [
-              {
-                "classOfServiceName": "Basic",
-                "bwpFlow": {
-                  "cir": {
-                    "irValue": 100,
-                    "irUnits": "MBPS"
-                  },
-                  "envelopeId": "1234567890"
-                }
-              }
-            ]
-          }
-        },
-        "productRelationship": [
-          {
-            "relationshipType": "ENNI_REFERENCE",
-            "id": "ENNI_ID"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-100"
-        }
-      },
-      "state": "acknowledged"
-    }
-  ],
-  "stateChange": [
-    {
-      "state": "acknowledged",
-      "changeDate": "2026-11-26T14:56:31.408256+00:00",
-      "reason": "Order received"
-    }
-  ],
-  "note": [],
-  "relatedContactInformation": [
-    {
-      "role": "productOrderContact",
-      "name": "Integration Contact",
-      "emailAddress": "integration@example.com",
-      "number": "+352123456789"
-    },
-    {
-      "number": "+352264991",
-      "emailAddress": "sales@cegecom.lu",
-      "role": "sellerContact",
-      "organization": "Cegecom",
-      "name": "Cegecom Sales",
-      "postalAddress": {
-        "@type": "FieldedAddress",
-        "role": "postalAddress",
-        "streetName": "Rue Jean Piret",
-        "streetNr": "3",
-        "postcode": "2350",
-        "locality": "Gasperich",
-        "city": "Luxembourg",
-        "country": "Luxembourg"
-      }
-    }
-  ]
-}
-```
-
-</details>
-
-The initial order state is `acknowledged`, and the quote moves to `accepted`.
-Retrieve the order by the id returned in its response, or find it by your reference:
-
-```bash
-curl -sS -G "$BASE/productOrder" -H "x-api-key: $KEY" \
-  --data-urlencode "externalId=buyer-demo-ce-order-001"
-```
 
 ---
 
@@ -2505,35 +2693,6 @@ An empty listing is `200 []`, not a 404: the collection exists and is empty.
 
 ---
 
-## Products and terms
-
-The catalogue decides what is sold, and it is keyed on `(offering, term)`:
-
-| Offering | Product | `@type` |
-|---|---|---|
-| `ONLINE-BUSINESS-*` | Online-Business | `BROADBAND` |
-| `ONLINE-CORPORATE-*` | Online-Corporate | `DIA` |
-| `CONNECT-ETHERNET-*` | Connect-Ethernet, as an Access E-Line | the Access E-Line URN |
-| `CONNECT-ETHERNET-UNI` | Operator UNI port, supplied with the connection and not charged | the Operator UNI URN |
-
-An offering is found only under its own product: an `ONLINE-BUSINESS-*` id on a `DIA`
-item is `422 referenceNotFound`.
-
-The number in the name is the rate in Mbps, and the bandwidth you state must match it.
-State it with `irUnits` in MEF's spelling, upper case: `MBPS` (also `BPS`, `KBPS`,
-`GBPS`, `TBPS`). Any other spelling, `mbps` included, is `422 invalidValue`.
-`ONLINE-BUSINESS-1000/500` is asymmetric — 1000 down, 500 up; the others are symmetric.
-The contract terms each offering can be quoted for are listed by
-[`GET /productOffering`](#product-catalogue); they can change without an API release.
-
-Asking for a term an offering does not have is `422 referenceNotFound`, and the message
-names the terms it does have.
-
-The table explains the naming; [`GET /productOffering`](#product-catalogue) is the
-authoritative list of the offerings, terms and options you can quote.
-
----
-
 ## Where we are narrower than MEF
 
 A seller may serve less than the specification allows. These are ours, and each is a
@@ -2549,6 +2708,7 @@ decision rather than a gap:
 | **One Access E-Line per UNI** | an additional service needs another UNI |
 | **`productOffering.id` on every Quote and Order item** | MEF leaves it optional; we price and provision by offering, so the buyer states which one |
 | **The only class of service is `Basic`** | we supply one Ethernet service level |
+| **The ENNI S-VLAN is required from the POQ on** | MEF requires it only on the order. The quote and order must match the POQ, so an S-VLAN left out of the POQ could never be added, and we check it is free when you qualify. See [S-VLANs on the ENNI](#s-vlans-on-the-enni) |
 | **An order is refused after its quote's `validFor.endDateTime`** | a quote is a price for 90 days |
 | **No `POST /cancelQuote`** | unreachable for a synchronous seller — see [Decline a quote](#decline-a-quote) |
 
@@ -2577,6 +2737,61 @@ of this API acts on them.
 
 ---
 
+## About this document
+
+**Reviewed against the current implementation on 30 November 2026.** The request
+examples are checked with the request validators; they are not promises of
+serviceability or price. The Online-Business and Connect-Ethernet worked flows, retrieval,
+`externalId` filters and quote decline were run against the staging API on 26 and 30
+November 2026, and the example responses come from those runs, with ids, S-VLANs and
+amounts replaced. Connect-Ethernet was tested with an authorised test ENNI; use your
+own assigned handover reference when integrating.
+
+Apart from the placeholders in angle brackets, every value in a request example is
+one of two kinds.
+
+**Examples you may change.** Choose values that match the service agreed with Cegecom:
+
+- the address: street, number, postcode, city, and a unit's `levelNumber` and
+  `subUnitNumber` (`levelType` and `subUnitType` are not compared)
+- the contact details: `name`, `emailAddress` and `number` (use your own)
+- your own references: item ids, `externalId`, and the `reason` of a decline
+- `buyerRequestedQuoteLevel`: `firm` or `budgetary` (see [Quote](#quote))
+- `provideAlternative`: `true` asks address validation for alternatives when there is
+  no exact match
+- the product choices: bandwidths (`irValue`), the contract term
+  (`requestedQuoteItemTerm.duration.amount`, in months) and the IPv4 prefixes, within
+  what [`GET /productOffering`](#product-catalogue) lists for you
+- for Connect-Ethernet: the CE-VLAN (`ovcEndPointMapFormU`), the ENNI S-VLAN
+  (`ovcEndPointMapFormE`), the physical link (`listofPhysicalLinks`), and
+  `envelopeId`, which is kept and returned but not acted on
+
+**Fixed values, sent as shown:**
+
+- `action`: `add`
+- `instantSyncQualification` and `instantSyncQuote`: `true`
+- `irUnits`: `MBPS`, in upper case (or another unit MEF spells this way; see
+  [Products and terms](#products-and-terms))
+- the term's `units`: `calendarMonths`. Any other unit is refused with
+  `422 invalidValue`; terms are sold in whole months
+- `@type` of the product: `BROADBAND` or `DIA` for the internet products; for
+  Connect-Ethernet, the URN ending in the endpoint you call (`:poq`, `:quote`,
+  `:order`). See [Products and terms](#products-and-terms)
+- `@type` elsewhere: `FieldedAddress` for an address, and `GeographicAddressRef` or
+  `GeographicSiteRef` for a `place`. Both are accepted, but use the same one at every
+  step: the `place` is compared like the rest of the product
+- the roles: `INSTALL_LOCATION` for a `place`; `productOrderContact` on at least one
+  order contact (required); `buyerContactInformation`, MEF's role for your contact,
+  on a POQ or quote contact
+- `relationshipType`: `UNI_REFERENCE` and `ENNI_REFERENCE`
+- `mapType`: `FORM_U` at the UNI and `FORM_E` at the ENNI
+- the class of service: `Basic`
+- the specification ids: `UNISpec` and `ELineSpec`
+- the UNI's offering id: `CONNECT-ETHERNET-UNI`. Other offering ids come from
+  [`GET /productOffering`](#product-catalogue) or the POQ response.
+
+---
+
 ## Changelog
 
 Newest first. Each entry is tagged:
@@ -2591,6 +2806,21 @@ production. It is dated with the day it reaches production.
 **Integrated before November 2026?** Every entry from 4 November 2026 onwards applies
 to you. Above all: **address ids issued before 13 November 2026 no longer work.**
 Validate each saved address again and store the id returned.
+
+### 15 December 2026 - Breaking
+
+| Change | Before | Now |
+|---|---|---|
+| A Connect-Ethernet `@type` of `ACCESS_ELINE` or `OPERATOR_UNI` | accepted as if it were the MEF URN | `422 invalidValue` on `productConfiguration/@type`; the message gives the URN to send for that endpoint |
+| A contract term in a unit other than `calendarMonths` (quote `requestedQuoteItemTerm`, order `requestedItemTerm`) | the amount read as months whatever the unit: 36 `calendarDays` was priced as 36 months | `422 invalidValue` on `duration/units`. A term with no `units` is still read as months |
+| `quoteLevel` of a firm quote in `unableToProvide` | the level you asked for, `firm` | absent, as MEF 80 asks of a firm quote in that state. `buyerRequestedQuoteLevel` is unchanged; a budgetary quote keeps `budgetary` |
+
+### 15 December 2026 - Additive
+
+| Change | Before | Now |
+|---|---|---|
+| The ENNI S-VLAN in Billie's spelling, `enniEp.ovcEndPointMap.EndPointMapFormE` | refused with `422 missingProperty`, as if no S-VLAN were named | accepted like `ovcEndPointMapFormE`. Sending both is `422 invalidValue` |
+| Why a quote item is `unableToProvide` | `terminationError: []`, and the quote's `stateChange` reason read "Quote processing completed successfully." | one `terminationError` entry on each such item (`code` `otherIssue`, `propertyPath` to its POQ reference), and a `stateChange` reason naming the items |
 
 ### 30 November 2026 - Breaking
 
