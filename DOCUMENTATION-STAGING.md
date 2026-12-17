@@ -294,9 +294,9 @@ For `validationResult: "success"`, copy `bestMatchGeographicAddress.id` to
     "country": "Luxembourg"
   },
   "bestMatchGeographicAddress": {
-    "@type": "FieldedAddress",
     "id": "<ADDRESS_ID>",
     "href": "https://<host>/<stage>/billie/geographicAddress/<ADDRESS_ID>",
+    "@type": "FieldedAddress",
     "streetName": "RUE DE GIBRALTAR",
     "streetNr": "18",
     "postcode": "1624",
@@ -341,10 +341,10 @@ Save this as `poq-request.json`, replacing `<ADDRESS_ID>`:
   "provideAlternative": false,
   "relatedContactInformation": [
     {
-      "number": "+352123456789",
-      "emailAddress": "integration@example.com",
       "role": "buyerContactInformation",
-      "name": "Integration Contact"
+      "name": "Integration Contact",
+      "number": "+352123456789",
+      "emailAddress": "integration@example.com"
     }
   ],
   "productOfferingQualificationItem": [
@@ -355,6 +355,13 @@ Save this as `poq-request.json`, replacing `<ADDRESS_ID>`:
         "productOffering": {
           "id": "ONLINE-BUSINESS-1000/500"
         },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
         "productConfiguration": {
           "@type": "BROADBAND",
           "ipUni": {
@@ -371,14 +378,7 @@ Save this as `poq-request.json`, replacing `<ADDRESS_ID>`:
               }
             }
           }
-        },
-        "place": [
-          {
-            "role": "INSTALL_LOCATION",
-            "id": "<ADDRESS_ID>",
-            "@type": "GeographicAddressRef"
-          }
-        ]
+        }
       }
     }
   ]
@@ -409,21 +409,27 @@ how long a quote may rely on this answer.
 
 ```json
 {
+  "id": "<POQ_ID>",
+  "href": "https://<host>/<stage>/billie/productOfferingQualification/<POQ_ID>",
   "externalId": "buyer-demo-poq-001",
+  "state": "done.ready",
   "instantSyncQualification": true,
+  "provideAlternative": false,
+  "effectiveQualificationDate": "2026-11-30T13:07:22.608620Z",
+  "expectedPOQCompletionDate": "2026-11-30T13:07:22.608620Z",
   "relatedContactInformation": [
     {
-      "number": "+352123456789",
-      "emailAddress": "integration@example.com",
       "role": "buyerContactInformation",
-      "name": "Integration Contact"
+      "name": "Integration Contact",
+      "number": "+352123456789",
+      "emailAddress": "integration@example.com"
     },
     {
+      "role": "sellerContactInformation",
+      "name": "Cegecom Sales",
+      "organization": "Cegecom",
       "number": "+352264991",
       "emailAddress": "sales@cegecom.lu",
-      "role": "sellerContactInformation",
-      "organization": "Cegecom",
-      "name": "Cegecom Sales",
       "postalAddress": {
         "@type": "FieldedAddress",
         "role": "postalAddress",
@@ -436,7 +442,6 @@ how long a quote may rely on this answer.
       }
     }
   ],
-  "provideAlternative": false,
   "productOfferingQualificationItem": [
     {
       "id": "poq-item-1",
@@ -445,17 +450,23 @@ how long a quote may rely on this answer.
       "serviceabilityConfidence": "green",
       "serviceabilityConfidenceReason": "Serviceable (bitstream profile available)",
       "subjectToFeasibilityCheck": false,
-      "stateChange": [
-        {
-          "changeReason": "POQ item processing completed.",
-          "changeDate": "2026-11-30T13:07:18.228495+00:00",
-          "state": "done.ready"
-        }
-      ],
+      "alternateProductOfferingProposal": [],
+      "installationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "guaranteedUntilDate": "2027-11-30T13:07:22.608591Z",
       "product": {
         "productOffering": {
           "id": "ONLINE-BUSINESS-1000/500"
         },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
         "productConfiguration": {
           "@type": "BROADBAND",
           "ipUni": {
@@ -473,36 +484,25 @@ how long a quote may rely on this answer.
             }
           },
           "wanIpv4Prefix": "/30"
-        },
-        "place": [
-          {
-            "role": "INSTALL_LOCATION",
-            "id": "<ADDRESS_ID>",
-            "@type": "GeographicAddressRef"
-          }
-        ]
+        }
       },
       "terminationError": [],
-      "alternateProductOfferingProposal": [],
-      "installationInterval": {
-        "amount": 40,
-        "units": "businessDays"
-      },
-      "guaranteedUntilDate": "2027-11-30T13:07:22.608591Z"
+      "stateChange": [
+        {
+          "state": "done.ready",
+          "changeReason": "POQ item processing completed.",
+          "changeDate": "2026-11-30T13:07:18.228495+00:00"
+        }
+      ]
     }
   ],
-  "effectiveQualificationDate": "2026-11-30T13:07:22.608620Z",
-  "expectedPOQCompletionDate": "2026-11-30T13:07:22.608620Z",
   "stateChange": [
     {
+      "state": "done.ready",
       "changeReason": "POQ processing completed",
-      "changeDate": "2026-11-30T13:07:22.608620Z",
-      "state": "done.ready"
+      "changeDate": "2026-11-30T13:07:22.608620Z"
     }
-  ],
-  "href": "https://<host>/<stage>/billie/productOfferingQualification/<POQ_ID>",
-  "id": "<POQ_ID>",
-  "state": "done.ready"
+  ]
 }
 ```
 
@@ -519,16 +519,20 @@ Save this as `quote-request.json`, replacing `<ADDRESS_ID>` and `<POQ_ID>`:
   "instantSyncQuote": true,
   "relatedContactInformation": [
     {
-      "number": "+352123456789",
-      "emailAddress": "integration@example.com",
       "role": "buyerContactInformation",
-      "name": "Integration Contact"
+      "name": "Integration Contact",
+      "number": "+352123456789",
+      "emailAddress": "integration@example.com"
     }
   ],
   "quoteItem": [
     {
-      "action": "add",
       "id": "quote-item-1",
+      "action": "add",
+      "productOfferingQualificationItem": {
+        "id": "poq-item-1",
+        "productOfferingQualificationId": "<POQ_ID>"
+      },
       "requestedQuoteItemTerm": {
         "duration": {
           "amount": 12,
@@ -536,16 +540,16 @@ Save this as `quote-request.json`, replacing `<ADDRESS_ID>` and `<POQ_ID>`:
         }
       },
       "product": {
-        "place": [
-          {
-            "role": "INSTALL_LOCATION",
-            "id": "<ADDRESS_ID>",
-            "@type": "GeographicAddressRef"
-          }
-        ],
         "productOffering": {
           "id": "ONLINE-BUSINESS-1000/500"
         },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
         "productConfiguration": {
           "@type": "BROADBAND",
           "ipUni": {
@@ -563,10 +567,6 @@ Save this as `quote-request.json`, replacing `<ADDRESS_ID>` and `<POQ_ID>`:
             }
           }
         }
-      },
-      "productOfferingQualificationItem": {
-        "id": "poq-item-1",
-        "productOfferingQualificationId": "<POQ_ID>"
       }
     }
   ]
@@ -596,9 +596,9 @@ the POQ item was green.
 {
   "id": "<QUOTE_ID>",
   "href": "https://<host>/<stage>/billie/quote/<QUOTE_ID>",
+  "externalId": "buyer-demo-quote-001",
   "state": "approved.orderable",
   "quoteLevel": "firm",
-  "externalId": "buyer-demo-quote-001",
   "buyerRequestedQuoteLevel": "firm",
   "instantSyncQuote": true,
   "effectiveQuoteCompletionDate": "2026-11-30T13:07:35.228200Z",
@@ -610,17 +610,17 @@ the POQ item was green.
   },
   "relatedContactInformation": [
     {
-      "number": "+352123456789",
-      "emailAddress": "integration@example.com",
       "role": "buyerContactInformation",
-      "name": "Integration Contact"
+      "name": "Integration Contact",
+      "number": "+352123456789",
+      "emailAddress": "integration@example.com"
     },
     {
+      "role": "sellerContactInformation",
+      "name": "Cegecom Sales",
+      "organization": "Cegecom",
       "number": "+352264991",
       "emailAddress": "sales@cegecom.lu",
-      "role": "sellerContactInformation",
-      "organization": "Cegecom",
-      "name": "Cegecom Sales",
       "postalAddress": {
         "@type": "FieldedAddress",
         "role": "postalAddress",
@@ -639,41 +639,15 @@ the POQ item was green.
       "id": "quote-item-1",
       "action": "add",
       "state": "approved.orderable",
+      "productOfferingQualificationItem": {
+        "id": "poq-item-1",
+        "productOfferingQualificationId": "<POQ_ID>"
+      },
+      "quoteItemRelationship": [],
       "subjectToFeasibilityCheck": false,
       "quoteItemInstallationInterval": {
         "amount": 40,
         "units": "businessDays"
-      },
-      "product": {
-        "place": [
-          {
-            "role": "INSTALL_LOCATION",
-            "id": "<ADDRESS_ID>",
-            "@type": "GeographicAddressRef"
-          }
-        ],
-        "productOffering": {
-          "id": "ONLINE-BUSINESS-1000/500"
-        },
-        "productConfiguration": {
-          "@type": "BROADBAND",
-          "ipUni": {
-            "egressBandwidthProfileEnvelope": {
-              "cir": {
-                "irValue": 1000,
-                "irUnits": "MBPS"
-              }
-            },
-            "ingressBandwidthProfileEnvelope": {
-              "cir": {
-                "irValue": 500,
-                "irUnits": "MBPS"
-              }
-            }
-          },
-          "wanIpv4Prefix": "/30"
-        },
-        "productRelationship": []
       },
       "requestedQuoteItemTerm": {
         "duration": {
@@ -718,14 +692,40 @@ the POQ item was green.
           }
         }
       ],
-      "note": [],
+      "product": {
+        "productOffering": {
+          "id": "ONLINE-BUSINESS-1000/500"
+        },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productRelationship": [],
+        "productConfiguration": {
+          "@type": "BROADBAND",
+          "ipUni": {
+            "egressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 1000,
+                "irUnits": "MBPS"
+              }
+            },
+            "ingressBandwidthProfileEnvelope": {
+              "cir": {
+                "irValue": 500,
+                "irUnits": "MBPS"
+              }
+            }
+          },
+          "wanIpv4Prefix": "/30"
+        }
+      },
       "relatedContactInformation": [],
-      "quoteItemRelationship": [],
-      "terminationError": [],
-      "productOfferingQualificationItem": {
-        "id": "poq-item-1",
-        "productOfferingQualificationId": "<POQ_ID>"
-      }
+      "note": [],
+      "terminationError": []
     }
   ],
   "stateChange": [
@@ -762,17 +762,21 @@ Save this as `order-request.json`, replacing `<ADDRESS_ID>` and `<QUOTE_ID>`:
     {
       "id": "order-item-1",
       "action": "add",
+      "quoteItem": {
+        "id": "quote-item-1",
+        "quoteId": "<QUOTE_ID>"
+      },
       "product": {
-        "place": [
-          {
-            "role": "INSTALL_LOCATION",
-            "id": "<ADDRESS_ID>",
-            "@type": "GeographicAddressRef"
-          }
-        ],
         "productOffering": {
           "id": "ONLINE-BUSINESS-1000/500"
         },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
         "productConfiguration": {
           "@type": "BROADBAND",
           "ipUni": {
@@ -790,10 +794,6 @@ Save this as `order-request.json`, replacing `<ADDRESS_ID>` and `<QUOTE_ID>`:
             }
           }
         }
-      },
-      "quoteItem": {
-        "id": "quote-item-1",
-        "quoteId": "<QUOTE_ID>"
       }
     }
   ]
@@ -819,21 +819,52 @@ enough. See [the same product through the flow](#the-same-product-through-the-fl
   "externalId": "buyer-demo-order-001",
   "state": "acknowledged",
   "orderDate": "2026-11-30T13:07:36.007931+00:00",
+  "relatedContactInformation": [
+    {
+      "role": "productOrderContact",
+      "name": "Integration Contact",
+      "emailAddress": "integration@example.com",
+      "number": "+352123456789"
+    },
+    {
+      "role": "sellerContact",
+      "name": "Cegecom Sales",
+      "organization": "Cegecom",
+      "number": "+352264991",
+      "emailAddress": "sales@cegecom.lu",
+      "postalAddress": {
+        "@type": "FieldedAddress",
+        "role": "postalAddress",
+        "streetName": "Rue Jean Piret",
+        "streetNr": "3",
+        "postcode": "2350",
+        "locality": "Gasperich",
+        "city": "Luxembourg",
+        "country": "Luxembourg"
+      }
+    }
+  ],
+  "note": [],
   "productOrderItem": [
     {
       "id": "order-item-1",
       "action": "add",
+      "state": "acknowledged",
+      "quoteItem": {
+        "id": "quote-item-1",
+        "quoteId": "<QUOTE_ID>"
+      },
       "product": {
-        "place": [
-          {
-            "role": "INSTALL_LOCATION",
-            "id": "<ADDRESS_ID>",
-            "@type": "GeographicAddressRef"
-          }
-        ],
         "productOffering": {
           "id": "ONLINE-BUSINESS-1000/500"
         },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
         "productConfiguration": {
           "@type": "BROADBAND",
           "ipUni": {
@@ -852,45 +883,14 @@ enough. See [the same product through the flow](#the-same-product-through-the-fl
           },
           "wanIpv4Prefix": "/30"
         }
-      },
-      "quoteItem": {
-        "id": "quote-item-1",
-        "quoteId": "<QUOTE_ID>"
-      },
-      "state": "acknowledged"
+      }
     }
   ],
   "stateChange": [
     {
       "state": "acknowledged",
-      "changeDate": "2026-11-30T13:07:36.007931+00:00",
-      "reason": "Order received"
-    }
-  ],
-  "note": [],
-  "relatedContactInformation": [
-    {
-      "role": "productOrderContact",
-      "name": "Integration Contact",
-      "emailAddress": "integration@example.com",
-      "number": "+352123456789"
-    },
-    {
-      "number": "+352264991",
-      "emailAddress": "sales@cegecom.lu",
-      "role": "sellerContact",
-      "organization": "Cegecom",
-      "name": "Cegecom Sales",
-      "postalAddress": {
-        "@type": "FieldedAddress",
-        "role": "postalAddress",
-        "streetName": "Rue Jean Piret",
-        "streetNr": "3",
-        "postcode": "2350",
-        "locality": "Gasperich",
-        "city": "Luxembourg",
-        "country": "Luxembourg"
-      }
+      "reason": "Order received",
+      "changeDate": "2026-11-30T13:07:36.007931+00:00"
     }
   ]
 }
@@ -981,38 +981,63 @@ be free on your ENNI; see
 
 ```json
 {
+  "externalId": "buyer-demo-ce-poq-001",
+  "instantSyncQualification": true,
+  "provideAlternative": false,
+  "relatedContactInformation": [
+    {
+      "role": "buyerContactInformation",
+      "name": "Integration Contact",
+      "number": "+352123456789",
+      "emailAddress": "integration@example.com"
+    }
+  ],
   "productOfferingQualificationItem": [
     {
+      "id": "poq-uni",
+      "action": "add",
       "product": {
         "productSpecification": {
           "id": "UNISpec"
         },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicSiteRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
         "productConfiguration": {
           "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:poq",
           "listofPhysicalLinks": [
             {
-              "uniConnectorType": "LC",
               "id": "LC__1000BASE_LX",
+              "uniConnectorType": "LC",
               "physicalLink": "1000BASE_LX"
             }
           ]
-        },
-        "place": [
-          {
-            "@type": "GeographicSiteRef",
-            "id": "<ADDRESS_ID>",
-            "role": "INSTALL_LOCATION"
-          }
-        ]
-      },
-      "action": "add",
-      "id": "poq-uni"
+        }
+      }
     },
     {
+      "id": "poq-eline",
+      "action": "add",
+      "qualificationItemRelationship": [
+        {
+          "id": "poq-uni",
+          "relationshipType": "UNI_REFERENCE"
+        }
+      ],
       "product": {
         "productSpecification": {
           "id": "ELineSpec"
         },
+        "productRelationship": [
+          {
+            "id": "<ENNI_ID>",
+            "relationshipType": "ENNI_REFERENCE"
+          }
+        ],
         "productConfiguration": {
           "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:poq",
           "listOfClassOfServiceNames": [
@@ -1058,35 +1083,10 @@ be free on your ENNI; see
               }
             ]
           }
-        },
-        "productRelationship": [
-          {
-            "relationshipType": "ENNI_REFERENCE",
-            "id": "<ENNI_ID>"
-          }
-        ]
-      },
-      "qualificationItemRelationship": [
-        {
-          "relationshipType": "UNI_REFERENCE",
-          "id": "poq-uni"
         }
-      ],
-      "action": "add",
-      "id": "poq-eline"
+      }
     }
-  ],
-  "externalId": "buyer-demo-ce-poq-001",
-  "instantSyncQualification": true,
-  "relatedContactInformation": [
-    {
-      "number": "+352123456789",
-      "emailAddress": "integration@example.com",
-      "role": "buyerContactInformation",
-      "name": "Integration Contact"
-    }
-  ],
-  "provideAlternative": false
+  ]
 }
 ```
 
@@ -1118,21 +1118,27 @@ Those are the ids the quote must name.
 
 ```json
 {
+  "id": "<CE_POQ_ID>",
+  "href": "https://<host>/<stage>/billie/productOfferingQualification/<CE_POQ_ID>",
   "externalId": "buyer-demo-ce-poq-001",
+  "state": "done.ready",
   "instantSyncQualification": true,
+  "provideAlternative": false,
+  "effectiveQualificationDate": "2026-11-26T14:56:30.108528Z",
+  "expectedPOQCompletionDate": "2026-11-26T14:56:30.108528Z",
   "relatedContactInformation": [
     {
-      "number": "+352123456789",
-      "emailAddress": "integration@example.com",
       "role": "buyerContactInformation",
-      "name": "Integration Contact"
+      "name": "Integration Contact",
+      "number": "+352123456789",
+      "emailAddress": "integration@example.com"
     },
     {
+      "role": "sellerContactInformation",
+      "name": "Cegecom Sales",
+      "organization": "Cegecom",
       "number": "+352264991",
       "emailAddress": "sales@cegecom.lu",
-      "role": "sellerContactInformation",
-      "organization": "Cegecom",
-      "name": "Cegecom Sales",
       "postalAddress": {
         "@type": "FieldedAddress",
         "role": "postalAddress",
@@ -1145,7 +1151,6 @@ Those are the ids the quote must name.
       }
     }
   ],
-  "provideAlternative": false,
   "productOfferingQualificationItem": [
     {
       "id": "poq-uni",
@@ -1154,64 +1159,78 @@ Those are the ids the quote must name.
       "serviceabilityConfidence": "green",
       "serviceabilityConfidenceReason": "Serviceable (fiber in service)",
       "subjectToFeasibilityCheck": false,
-      "stateChange": [
-        {
-          "changeReason": "POQ item processing completed.",
-          "changeDate": "2026-11-26T14:56:29.308376+00:00",
-          "state": "done.ready"
-        }
-      ],
-      "product": {
-        "productSpecification": {
-          "id": "UNISpec"
-        },
-        "productConfiguration": {
-          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:poq",
-          "listofPhysicalLinks": [
-            {
-              "uniConnectorType": "LC",
-              "id": "LC__1000BASE_LX",
-              "physicalLink": "1000BASE_LX"
-            }
-          ]
-        },
-        "place": [
-          {
-            "@type": "GeographicSiteRef",
-            "id": "<ADDRESS_ID>",
-            "role": "INSTALL_LOCATION"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-UNI"
-        }
-      },
-      "terminationError": [],
       "alternateProductOfferingProposal": [],
       "installationInterval": {
         "amount": 40,
         "units": "businessDays"
       },
-      "guaranteedUntilDate": "2027-11-26T14:56:29.708307Z"
+      "guaranteedUntilDate": "2027-11-26T14:56:29.708307Z",
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "productSpecification": {
+          "id": "UNISpec"
+        },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicSiteRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:poq",
+          "listofPhysicalLinks": [
+            {
+              "id": "LC__1000BASE_LX",
+              "uniConnectorType": "LC",
+              "physicalLink": "1000BASE_LX"
+            }
+          ]
+        }
+      },
+      "terminationError": [],
+      "stateChange": [
+        {
+          "state": "done.ready",
+          "changeReason": "POQ item processing completed.",
+          "changeDate": "2026-11-26T14:56:29.308376+00:00"
+        }
+      ]
     },
     {
       "id": "poq-eline",
       "action": "add",
       "state": "done.ready",
+      "qualificationItemRelationship": [
+        {
+          "id": "poq-uni",
+          "relationshipType": "UNI_REFERENCE"
+        }
+      ],
       "serviceabilityConfidence": "green",
       "serviceabilityConfidenceReason": "On-Net",
       "subjectToFeasibilityCheck": false,
-      "stateChange": [
-        {
-          "changeReason": "POQ item processing completed.",
-          "changeDate": "2026-11-26T14:56:29.308376+00:00",
-          "state": "done.ready"
-        }
-      ],
+      "alternateProductOfferingProposal": [],
+      "installationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "guaranteedUntilDate": "2027-11-26T14:56:30.108501Z",
       "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-100"
+        },
         "productSpecification": {
           "id": "ELineSpec"
         },
+        "productRelationship": [
+          {
+            "id": "<ENNI_ID>",
+            "relationshipType": "ENNI_REFERENCE"
+          }
+        ],
         "productConfiguration": {
           "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:poq",
           "listOfClassOfServiceNames": [
@@ -1257,44 +1276,25 @@ Those are the ids the quote must name.
               }
             ]
           }
-        },
-        "productRelationship": [
-          {
-            "relationshipType": "ENNI_REFERENCE",
-            "id": "<ENNI_ID>"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-100"
         }
       },
       "terminationError": [],
-      "alternateProductOfferingProposal": [],
-      "installationInterval": {
-        "amount": 40,
-        "units": "businessDays"
-      },
-      "qualificationItemRelationship": [
+      "stateChange": [
         {
-          "relationshipType": "UNI_REFERENCE",
-          "id": "poq-uni"
+          "state": "done.ready",
+          "changeReason": "POQ item processing completed.",
+          "changeDate": "2026-11-26T14:56:29.308376+00:00"
         }
-      ],
-      "guaranteedUntilDate": "2027-11-26T14:56:30.108501Z"
+      ]
     }
   ],
-  "effectiveQualificationDate": "2026-11-26T14:56:30.108528Z",
-  "expectedPOQCompletionDate": "2026-11-26T14:56:30.108528Z",
   "stateChange": [
     {
+      "state": "done.ready",
       "changeReason": "POQ processing completed",
-      "changeDate": "2026-11-26T14:56:30.108528Z",
-      "state": "done.ready"
+      "changeDate": "2026-11-26T14:56:30.108528Z"
     }
-  ],
-  "href": "https://<host>/<stage>/billie/productOfferingQualification/<CE_POQ_ID>",
-  "id": "<CE_POQ_ID>",
-  "state": "done.ready"
+  ]
 }
 ```
 
@@ -1312,47 +1312,74 @@ relationship is `quoteItemRelationship`.
 ```json
 {
   "externalId": "buyer-demo-ce-quote-001",
-  "instantSyncQuote": true,
   "buyerRequestedQuoteLevel": "firm",
+  "instantSyncQuote": true,
   "quoteItem": [
     {
-      "product": {
-        "productConfiguration": {
-          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:quote",
-          "listofPhysicalLinks": [
-            {
-              "uniConnectorType": "LC",
-              "id": "LC__1000BASE_LX",
-              "physicalLink": "1000BASE_LX"
-            }
-          ]
-        },
-        "place": [
-          {
-            "@type": "GeographicSiteRef",
-            "id": "<ADDRESS_ID>",
-            "role": "INSTALL_LOCATION"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-UNI"
-        }
-      },
-      "action": "add",
       "id": "quote-uni",
+      "action": "add",
       "productOfferingQualificationItem": {
-        "productOfferingQualificationId": "<CE_POQ_ID>",
-        "id": "poq-uni"
+        "id": "poq-uni",
+        "productOfferingQualificationId": "<CE_POQ_ID>"
       },
       "requestedQuoteItemTerm": {
         "duration": {
           "amount": 12,
           "units": "calendarMonths"
         }
+      },
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicSiteRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:quote",
+          "listofPhysicalLinks": [
+            {
+              "id": "LC__1000BASE_LX",
+              "uniConnectorType": "LC",
+              "physicalLink": "1000BASE_LX"
+            }
+          ]
+        }
       }
     },
     {
+      "id": "quote-eline",
+      "action": "add",
+      "productOfferingQualificationItem": {
+        "id": "poq-eline",
+        "productOfferingQualificationId": "<CE_POQ_ID>"
+      },
+      "quoteItemRelationship": [
+        {
+          "id": "quote-uni",
+          "relationshipType": "UNI_REFERENCE"
+        }
+      ],
+      "requestedQuoteItemTerm": {
+        "duration": {
+          "amount": 12,
+          "units": "calendarMonths"
+        }
+      },
       "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-100"
+        },
+        "productRelationship": [
+          {
+            "id": "<ENNI_ID>",
+            "relationshipType": "ENNI_REFERENCE"
+          }
+        ],
         "productConfiguration": {
           "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:quote",
           "listOfClassOfServiceNames": [
@@ -1398,33 +1425,6 @@ relationship is `quoteItemRelationship`.
               }
             ]
           }
-        },
-        "productRelationship": [
-          {
-            "relationshipType": "ENNI_REFERENCE",
-            "id": "<ENNI_ID>"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-100"
-        }
-      },
-      "action": "add",
-      "id": "quote-eline",
-      "quoteItemRelationship": [
-        {
-          "relationshipType": "UNI_REFERENCE",
-          "id": "quote-uni"
-        }
-      ],
-      "productOfferingQualificationItem": {
-        "productOfferingQualificationId": "<CE_POQ_ID>",
-        "id": "poq-eline"
-      },
-      "requestedQuoteItemTerm": {
-        "duration": {
-          "amount": 12,
-          "units": "calendarMonths"
         }
       }
     }
@@ -1451,9 +1451,9 @@ no separate charge is quoted for the port.
 {
   "id": "<CE_QUOTE_ID>",
   "href": "https://<host>/<stage>/billie/quote/<CE_QUOTE_ID>",
+  "externalId": "buyer-demo-ce-quote-001",
   "state": "accepted",
   "quoteLevel": "firm",
-  "externalId": "buyer-demo-ce-quote-001",
   "buyerRequestedQuoteLevel": "firm",
   "instantSyncQuote": true,
   "effectiveQuoteCompletionDate": "2026-11-26T14:56:30.828588Z",
@@ -1465,11 +1465,11 @@ no separate charge is quoted for the port.
   },
   "relatedContactInformation": [
     {
+      "role": "sellerContactInformation",
+      "name": "Cegecom Sales",
+      "organization": "Cegecom",
       "number": "+352264991",
       "emailAddress": "sales@cegecom.lu",
-      "role": "sellerContactInformation",
-      "organization": "Cegecom",
-      "name": "Cegecom Sales",
       "postalAddress": {
         "@type": "FieldedAddress",
         "role": "postalAddress",
@@ -1488,33 +1488,15 @@ no separate charge is quoted for the port.
       "id": "quote-uni",
       "action": "add",
       "state": "approved.orderable",
+      "productOfferingQualificationItem": {
+        "id": "poq-uni",
+        "productOfferingQualificationId": "<CE_POQ_ID>"
+      },
+      "quoteItemRelationship": [],
       "subjectToFeasibilityCheck": false,
       "quoteItemInstallationInterval": {
         "amount": 40,
         "units": "businessDays"
-      },
-      "product": {
-        "productConfiguration": {
-          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:quote",
-          "listofPhysicalLinks": [
-            {
-              "uniConnectorType": "LC",
-              "id": "LC__1000BASE_LX",
-              "physicalLink": "1000BASE_LX"
-            }
-          ]
-        },
-        "place": [
-          {
-            "@type": "GeographicSiteRef",
-            "id": "<ADDRESS_ID>",
-            "role": "INSTALL_LOCATION"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-UNI"
-        },
-        "productRelationship": []
       },
       "requestedQuoteItemTerm": {
         "duration": {
@@ -1535,80 +1517,51 @@ no separate charge is quoted for the port.
         }
       ],
       "quoteItemPrice": [],
-      "note": [],
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicSiteRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productRelationship": [],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:quote",
+          "listofPhysicalLinks": [
+            {
+              "id": "LC__1000BASE_LX",
+              "uniConnectorType": "LC",
+              "physicalLink": "1000BASE_LX"
+            }
+          ]
+        }
+      },
       "relatedContactInformation": [],
-      "quoteItemRelationship": [],
-      "terminationError": [],
-      "productOfferingQualificationItem": {
-        "productOfferingQualificationId": "<CE_POQ_ID>",
-        "id": "poq-uni"
-      }
+      "note": [],
+      "terminationError": []
     },
     {
       "id": "quote-eline",
       "action": "add",
       "state": "approved.orderable",
+      "productOfferingQualificationItem": {
+        "id": "poq-eline",
+        "productOfferingQualificationId": "<CE_POQ_ID>"
+      },
+      "quoteItemRelationship": [
+        {
+          "id": "quote-uni",
+          "relationshipType": "UNI_REFERENCE"
+        }
+      ],
       "subjectToFeasibilityCheck": false,
       "quoteItemInstallationInterval": {
         "amount": 40,
         "units": "businessDays"
-      },
-      "product": {
-        "productConfiguration": {
-          "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:quote",
-          "listOfClassOfServiceNames": [
-            "Basic"
-          ],
-          "uniEp": {
-            "ovcEndPointMap": {
-              "mapType": "FORM_U",
-              "ovcEndPointMapFormU": [
-                200
-              ]
-            },
-            "ingressBandwidthProfilePerClassOfServiceName": [
-              {
-                "classOfServiceName": "Basic",
-                "bwpFlow": {
-                  "cir": {
-                    "irValue": 100,
-                    "irUnits": "MBPS"
-                  },
-                  "envelopeId": "1234567890"
-                }
-              }
-            ]
-          },
-          "enniEp": {
-            "ovcEndPointMap": {
-              "mapType": "FORM_E",
-              "ovcEndPointMapFormE": [
-                100
-              ]
-            },
-            "ingressBandwidthProfilePerClassOfServiceName": [
-              {
-                "classOfServiceName": "Basic",
-                "bwpFlow": {
-                  "cir": {
-                    "irValue": 100,
-                    "irUnits": "MBPS"
-                  },
-                  "envelopeId": "1234567890"
-                }
-              }
-            ]
-          }
-        },
-        "productRelationship": [
-          {
-            "relationshipType": "ENNI_REFERENCE",
-            "id": "<ENNI_ID>"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-100"
-        }
       },
       "requestedQuoteItemTerm": {
         "duration": {
@@ -1653,19 +1606,66 @@ no separate charge is quoted for the port.
           }
         }
       ],
-      "note": [],
-      "relatedContactInformation": [],
-      "quoteItemRelationship": [
-        {
-          "relationshipType": "UNI_REFERENCE",
-          "id": "quote-uni"
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-100"
+        },
+        "productRelationship": [
+          {
+            "id": "<ENNI_ID>",
+            "relationshipType": "ENNI_REFERENCE"
+          }
+        ],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:quote",
+          "listOfClassOfServiceNames": [
+            "Basic"
+          ],
+          "uniEp": {
+            "ovcEndPointMap": {
+              "mapType": "FORM_U",
+              "ovcEndPointMapFormU": [
+                200
+              ]
+            },
+            "ingressBandwidthProfilePerClassOfServiceName": [
+              {
+                "classOfServiceName": "Basic",
+                "bwpFlow": {
+                  "cir": {
+                    "irValue": 100,
+                    "irUnits": "MBPS"
+                  },
+                  "envelopeId": "1234567890"
+                }
+              }
+            ]
+          },
+          "enniEp": {
+            "ovcEndPointMap": {
+              "mapType": "FORM_E",
+              "ovcEndPointMapFormE": [
+                100
+              ]
+            },
+            "ingressBandwidthProfilePerClassOfServiceName": [
+              {
+                "classOfServiceName": "Basic",
+                "bwpFlow": {
+                  "cir": {
+                    "irValue": 100,
+                    "irUnits": "MBPS"
+                  },
+                  "envelopeId": "1234567890"
+                }
+              }
+            ]
+          }
         }
-      ],
-      "terminationError": [],
-      "productOfferingQualificationItem": {
-        "productOfferingQualificationId": "<CE_POQ_ID>",
-        "id": "poq-eline"
-      }
+      },
+      "relatedContactInformation": [],
+      "note": [],
+      "terminationError": []
     }
   ],
   "stateChange": [
@@ -1709,29 +1709,29 @@ quote returned:
       "id": "order-uni",
       "action": "add",
       "quoteItem": {
-        "quoteId": "<CE_QUOTE_ID>",
-        "id": "quote-uni"
+        "id": "quote-uni",
+        "quoteId": "<CE_QUOTE_ID>"
       },
       "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicSiteRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
         "productConfiguration": {
           "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:order",
           "listofPhysicalLinks": [
             {
-              "uniConnectorType": "LC",
               "id": "LC__1000BASE_LX",
+              "uniConnectorType": "LC",
               "physicalLink": "1000BASE_LX"
             }
           ]
-        },
-        "place": [
-          {
-            "@type": "GeographicSiteRef",
-            "id": "<ADDRESS_ID>",
-            "role": "INSTALL_LOCATION"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-UNI"
         }
       }
     },
@@ -1739,10 +1739,19 @@ quote returned:
       "id": "order-eline",
       "action": "add",
       "quoteItem": {
-        "quoteId": "<CE_QUOTE_ID>",
-        "id": "quote-eline"
+        "id": "quote-eline",
+        "quoteId": "<CE_QUOTE_ID>"
       },
       "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-100"
+        },
+        "productRelationship": [
+          {
+            "id": "<ENNI_ID>",
+            "relationshipType": "ENNI_REFERENCE"
+          }
+        ],
         "productConfiguration": {
           "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:order",
           "listOfClassOfServiceNames": [
@@ -1788,15 +1797,6 @@ quote returned:
               }
             ]
           }
-        },
-        "productRelationship": [
-          {
-            "relationshipType": "ENNI_REFERENCE",
-            "id": "<ENNI_ID>"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-100"
         }
       }
     }
@@ -1827,46 +1827,82 @@ URN. Other configuration values must match the quote: see
   "externalId": "buyer-demo-ce-order-001",
   "state": "acknowledged",
   "orderDate": "2026-11-26T14:56:31.408256+00:00",
+  "relatedContactInformation": [
+    {
+      "role": "productOrderContact",
+      "name": "Integration Contact",
+      "emailAddress": "integration@example.com",
+      "number": "+352123456789"
+    },
+    {
+      "role": "sellerContact",
+      "name": "Cegecom Sales",
+      "organization": "Cegecom",
+      "number": "+352264991",
+      "emailAddress": "sales@cegecom.lu",
+      "postalAddress": {
+        "@type": "FieldedAddress",
+        "role": "postalAddress",
+        "streetName": "Rue Jean Piret",
+        "streetNr": "3",
+        "postcode": "2350",
+        "locality": "Gasperich",
+        "city": "Luxembourg",
+        "country": "Luxembourg"
+      }
+    }
+  ],
+  "note": [],
   "productOrderItem": [
     {
       "id": "order-uni",
       "action": "add",
+      "state": "acknowledged",
       "quoteItem": {
-        "quoteId": "<CE_QUOTE_ID>",
-        "id": "quote-uni"
+        "id": "quote-uni",
+        "quoteId": "<CE_QUOTE_ID>"
       },
       "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicSiteRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
         "productConfiguration": {
           "@type": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:order",
           "listofPhysicalLinks": [
             {
-              "uniConnectorType": "LC",
               "id": "LC__1000BASE_LX",
+              "uniConnectorType": "LC",
               "physicalLink": "1000BASE_LX"
             }
           ]
-        },
-        "place": [
-          {
-            "@type": "GeographicSiteRef",
-            "id": "<ADDRESS_ID>",
-            "role": "INSTALL_LOCATION"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-UNI"
         }
-      },
-      "state": "acknowledged"
+      }
     },
     {
       "id": "order-eline",
       "action": "add",
+      "state": "acknowledged",
       "quoteItem": {
-        "quoteId": "<CE_QUOTE_ID>",
-        "id": "quote-eline"
+        "id": "quote-eline",
+        "quoteId": "<CE_QUOTE_ID>"
       },
       "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-100"
+        },
+        "productRelationship": [
+          {
+            "id": "<ENNI_ID>",
+            "relationshipType": "ENNI_REFERENCE"
+          }
+        ],
         "productConfiguration": {
           "@type": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:order",
           "listOfClassOfServiceNames": [
@@ -1912,51 +1948,15 @@ URN. Other configuration values must match the quote: see
               }
             ]
           }
-        },
-        "productRelationship": [
-          {
-            "relationshipType": "ENNI_REFERENCE",
-            "id": "<ENNI_ID>"
-          }
-        ],
-        "productOffering": {
-          "id": "CONNECT-ETHERNET-100"
         }
-      },
-      "state": "acknowledged"
+      }
     }
   ],
   "stateChange": [
     {
       "state": "acknowledged",
-      "changeDate": "2026-11-26T14:56:31.408256+00:00",
-      "reason": "Order received"
-    }
-  ],
-  "note": [],
-  "relatedContactInformation": [
-    {
-      "role": "productOrderContact",
-      "name": "Integration Contact",
-      "emailAddress": "integration@example.com",
-      "number": "+352123456789"
-    },
-    {
-      "number": "+352264991",
-      "emailAddress": "sales@cegecom.lu",
-      "role": "sellerContact",
-      "organization": "Cegecom",
-      "name": "Cegecom Sales",
-      "postalAddress": {
-        "@type": "FieldedAddress",
-        "role": "postalAddress",
-        "streetName": "Rue Jean Piret",
-        "streetNr": "3",
-        "postcode": "2350",
-        "locality": "Gasperich",
-        "city": "Luxembourg",
-        "country": "Luxembourg"
-      }
+      "reason": "Order received",
+      "changeDate": "2026-11-26T14:56:31.408256+00:00"
     }
   ]
 }
@@ -2002,10 +2002,10 @@ for the full resource. No match returns `200 []`. An illustrative order listing 
 [
   {
     "id": "<ORDER_ID>",
+    "href": "https://<host>/<stage>/billie/productOrder/<ORDER_ID>",
     "externalId": "buyer-demo-order-001",
     "state": "acknowledged",
-    "orderDate": "2026-10-12T10:00:00Z",
-    "href": "https://<host>/<stage>/billie/productOrder/<ORDER_ID>"
+    "orderDate": "2026-10-12T10:00:00Z"
   }
 ]
 ```
@@ -2664,10 +2664,10 @@ routing errors generated before the service may use a different body.
 ```json
 [
   {
-    "reason": "productOrderItem[0].id is required",
     "code": "missingProperty",
-    "message": "productOrderItem[0].id is required: it is the identifier you will use to match our answer to this item.",
-    "propertyPath": "/productOrderItem/0/id"
+    "propertyPath": "/productOrderItem/0/id",
+    "reason": "productOrderItem[0].id is required",
+    "message": "productOrderItem[0].id is required: it is the identifier you will use to match our answer to this item."
   }
 ]
 ```
