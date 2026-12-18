@@ -14,7 +14,7 @@ angle brackets, such as `<ADDRESS_ID>`, is a **placeholder**: replace it, bracke
 included, with your own value. See [About this document](#about-this-document) for
 how the examples were checked.
 
-**Latest change:** 15 December 2026 (Breaking), Connect-Ethernet `@type` must be the MEF URN, contract terms must be in `calendarMonths`, and a firm quote we cannot provide has no `quoteLevel` - see [Changelog](#changelog).
+**Latest change:** Upcoming (Additive), `GET /geographicSite` lists our datacenters and `GET /enni` your ENNIs - see [Changelog](#changelog).
 
 New here? Read the **Getting started** list under [Contents](#contents) in order: it
 takes you from the products we sell to a placed order. The
@@ -49,6 +49,8 @@ takes you from the products we sell to a placed order. The
 - [Endpoints](#endpoints)
   - [Address validation](#address-validation)
   - [Retrieve an address](#retrieve-an-address)
+  - [Datacenter sites](#datacenter-sites)
+  - [Your ENNIs](#your-ennis)
   - [Product Offering Qualification](#product-offering-qualification)
   - [Quote](#quote)
   - [Decline a quote](#decline-a-quote)
@@ -158,7 +160,7 @@ You need these from Cegecom before your first request:
 | your environment: staging for integration and testing, main for production | the [base URL](#base-url-and-authentication) |
 | an API key for that environment | the `x-api-key` header on every request |
 | the products, terms and options agreed for your account | they appear in [`GET /productOffering`](#product-catalogue) once set up |
-| **Connect-Ethernet only:** your ENNI reference, assigned to your API key | `<ENNI_ID>` in every Connect-Ethernet request |
+| **Connect-Ethernet only:** your ENNI reference, assigned to your API key | `<ENNI_ID>` in every Connect-Ethernet request; [`GET /enni`](#your-ennis) lists yours |
 | **Connect-Ethernet only:** the S-VLANs and the UNI's physical link to use | the [Connect-Ethernet configuration](#connect-ethernet-integration) |
 
 Then start with the [worked integration example](#worked-integration-example), or, for
@@ -2325,6 +2327,99 @@ encoded, `%23`. `404 notFound` for an id we do not hold.
 answered `422 referenceNotFound` on a POQ; validate the address again to obtain its
 current id.
 
+### Datacenter sites
+
+```
+GET /geographicSite
+GET /geographicSite/{id}
+```
+
+Lists the datacenters where we are present, in Billie's `GeographicSite` shape
+(MEF 122). Every authenticated caller gets the same list. It is read live, so a
+datacenter we add or remove appears or disappears here at once. Store a site's `id`,
+not its position in the list or its count.
+
+**A site's `id` is its building's address id.** It is the same id that address
+validation answers for that building. You can use it as an address id, and
+`GET /geographicAddress/{id}` answers it. Each site's `place` holds that address.
+
+```json
+[
+  {
+    "id": "696001012340100001",
+    "href": "https://<HOST>/main/billie/geographicSite/696001012340100001",
+    "name": "Example Operator - DC1",
+    "siteType": "public",
+    "place": [
+      {
+        "id": "696001012340100001",
+        "href": "https://<HOST>/main/billie/geographicAddress/696001012340100001",
+        "@type": "FieldedAddress",
+        "streetName": "RUE DE L'EXEMPLE",
+        "streetNr": "12",
+        "streetNrSuffix": "A",
+        "postcode": "1234",
+        "city": "LUXEMBOURG",
+        "country": "Luxembourg"
+      }
+    ]
+  }
+]
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | the site, and its building's address id |
+| `name` | the operator and the datacenter's name |
+| `siteType` | always `public`: Billie's `siteType` says whether a site's existence is public, not what kind of site it is, and a datacenter meet-me room is MEF's own example of a public site |
+| `place` | one FieldedAddress, the building as address validation answers it |
+
+**Filter.** `siteType` is the only filter. `?siteType=public` lists every site and
+`?siteType=private` lists none. Any other value is `400 invalidQuery`, and an empty
+value is `400 missingQueryValue`. Billie's other filters (`name`, `city`, `postcode`
+and the rest) are not served: the list is short enough to filter yourself.
+
+`GET /geographicSite/{id}` answers one site exactly as the list gives it. An id that
+is not one of our datacenters, including the address id of any other building, is
+`404 notFound`.
+
+### Your ENNIs
+
+```
+GET /enni
+```
+
+Lists **your own** ENNIs, the handovers between our network and yours. These are
+what an Access E-Line ends at. This is a **Cegecom extension**, not part of MEF
+Billie, which has no way to list ENNIs.
+
+You see only the ENNIs assigned to your API key's account, never another operator's.
+If you have none, the answer is an empty list `[]`. The list is read live, and there
+is no `/{id}` or filter. A failure to read it is `500 internalError`, never an empty
+list.
+
+```json
+[
+  {
+    "wNumber": "W.11.1234.1001",
+    "carrier": "Example Carrier SA",
+    "locationDescription": "Example DC, room 2",
+    "capacityMbps": 10000,
+    "freeMbps": 8350
+  }
+]
+```
+
+| Field | Meaning |
+|---|---|
+| `wNumber` | our reference for the ENNI. Send it as `<ENNI_ID>` in a Connect-Ethernet request, bare or as `<your-ref>#<wNumber>` |
+| `carrier` | the operator the handover is with |
+| `locationDescription` | where the ENNI is, as free text. It is not a validated address |
+| `capacityMbps` | the ENNI's total capacity, in Mbps |
+| `freeMbps` | the capacity not yet used, in Mbps. It can be negative when the ENNI is overbooked. We do not refuse a service for lack of ENNI capacity |
+
+S-VLANs in use are not listed.
+
 ---
 
 ### Product Offering Qualification
@@ -2715,6 +2810,7 @@ decision rather than a gap:
 | **The ENNI S-VLAN is required from the POQ on** | MEF requires it only on the order. The quote and order must match the POQ, so an S-VLAN left out of the POQ could never be added, and we check it is free when you qualify. See [S-VLANs on the ENNI](#s-vlans-on-the-enni) |
 | **An order is refused after its quote's `validFor.endDateTime`** | a quote is a price for 90 days |
 | **No `POST /cancelQuote`** | unreachable for a synchronous seller — see [Decline a quote](#decline-a-quote) |
+| **`GET /geographicSite` filters on `siteType` only** | the list is our datacenters, short enough to take whole - see [Datacenter sites](#datacenter-sites) |
 
 ---
 
@@ -2736,8 +2832,8 @@ accepted.
 `relatedBuyerPON`. They are stored with your request and echoed on the response; no part
 of this API acts on them.
 
-**Not served at all:** `POST /cancelQuote`, the notification hub (`POST /hub`),
-`GET /geographicSite`, and product inventory.
+**Not served at all:** `POST /cancelQuote`, the notification hub (`POST /hub`), and
+product inventory.
 
 ---
 
@@ -2810,6 +2906,13 @@ production. It is dated with the day it reaches production.
 **Integrated before November 2026?** Every entry from 4 November 2026 onwards applies
 to you. Above all: **address ids issued before 13 November 2026 no longer work.**
 Validate each saved address again and store the id returned.
+
+### Upcoming - Additive - on staging, not yet in production
+
+| Change | Before | Now |
+|---|---|---|
+| `GET /geographicSite` and `GET /geographicSite/{id}` | not served | list our datacenters as Billie `GeographicSite`s; a site's `id` is its building's address id. See [Datacenter sites](#datacenter-sites) |
+| `GET /enni` | not served; your ENNI reference came from us outside the API | lists your own ENNIs with their reference, carrier, location and capacity. See [Your ENNIs](#your-ennis) |
 
 ### 15 December 2026 - Breaking
 
