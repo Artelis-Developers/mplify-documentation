@@ -14,7 +14,7 @@ angle brackets, such as `<ADDRESS_ID>`, is a **placeholder**: replace it, bracke
 included, with your own value. See [About this document](#about-this-document) for
 how the examples were checked.
 
-**Latest change:** Upcoming (Additive), `GET /geographicSite` lists our datacenters and `GET /enni` your ENNIs - see [Changelog](#changelog).
+**Latest change:** Upcoming (Additive), Connect-Ethernet as an EPL to our datacenters, with `GET /geographicSite` and `GET /enni` - see [Changelog](#changelog).
 
 New here? Read the **Getting started** list under [Contents](#contents) in order: it
 takes you from the products we sell to a placed order. The
@@ -36,6 +36,9 @@ takes you from the products we sell to a placed order. The
 - [Connect-Ethernet integration](#connect-ethernet-integration): step by step
   - [Connect-Ethernet quote](#connect-ethernet-quote)
   - [Connect-Ethernet order](#connect-ethernet-order)
+- [EPL to a datacenter](#epl-to-a-datacenter): Connect-Ethernet without an ENNI
+  - [EPL quote](#epl-quote)
+  - [EPL order](#epl-order)
 - [Retrieval and filtering](#retrieval-and-filtering)
   - [Recovering after a timeout](#recovering-after-a-timeout)
 
@@ -90,12 +93,15 @@ We sell three products:
 |---|---|---|
 | **Online-Business** | internet access, with a download rate and a lower upload rate (for example 1000/500 Mbps) | shared access |
 | **Online-Corporate** | internet access, with one rate in both directions | Cegecom fibre where it reaches the address, otherwise shared access |
-| **Connect-Ethernet** | a point-to-point Ethernet connection from your end customer's site to your own network, handed over on your ENNI | Cegecom fibre |
+| **Connect-Ethernet** | a point-to-point Ethernet connection from your end customer's site to your own network: handed over on your ENNI, or at one of our datacenters | Cegecom fibre |
 
 Online-Business and Online-Corporate are the **internet products**; Connect-Ethernet is
 our **Carrier Ethernet** product. MEF models Connect-Ethernet as two parts, an
 **Access E-Line** (the connection) and an **Operator UNI** (the port at the customer's
 site), and you send both: see [Connect-Ethernet integration](#connect-ethernet-integration).
+Without an ENNI with us, Connect-Ethernet is an **EPL** to one of our datacenters
+instead: a line with a **Subscriber UNI** at each end, and an optional
+**cross-connect** in the datacenter. See [EPL to a datacenter](#epl-to-a-datacenter).
 
 **Names in requests.** This document calls each product by its name above. In a
 request, the product is chosen by `productConfiguration.@type` and
@@ -107,6 +113,9 @@ request, the product is chosen by `productConfiguration.@type` and
 | Online-Corporate | `ONLINE-CORPORATE-*` | `DIA` |
 | Connect-Ethernet, the Access E-Line | `CONNECT-ETHERNET-*` | the Access E-Line URN, e.g. `urn:mef:lso:spec:sonata:access-eline:v2.0.0:poq` |
 | Connect-Ethernet, the Operator UNI | `CONNECT-ETHERNET-UNI`: supplied with the connection and not charged | the Operator UNI URN, e.g. `urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:poq` |
+| Connect-Ethernet, the EPL | `CONNECT-ETHERNET-*`, the same ids as the Access E-Line | the EPL URN, e.g. `urn:mef:lso:spec:cantata-sonata:epl:v0.1.0:poq` |
+| Connect-Ethernet, the Subscriber UNI | `CONNECT-ETHERNET-UNI`: supplied with the EPL and not charged | the Subscriber UNI URN, e.g. `urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:poq` |
+| Cross-connect, an option of the EPL | `CROSS-CONNECT` | `CROSS_CONNECT` |
 
 For Connect-Ethernet, `@type` must be the URN, ending in the endpoint you call
 (`:poq`, `:quote` or `:order`). Our internal names `ACCESS_ELINE` and `OPERATOR_UNI`
@@ -1976,6 +1985,558 @@ curl -sS -G "$BASE/productOrder" -H "x-api-key: $KEY" \
 
 ---
 
+## EPL to a datacenter
+
+**Without an ENNI with us**, you can still buy Connect-Ethernet: as an **EPL**
+(Ethernet Private Line, MEF's Subscriber E-Line), a line from your end customer's site
+to one of **our datacenters**, where you collect the service.
+
+```
+  end customer's site                Cegecom                   our datacenter
+  +-----------------+     UNI A     +-----+     UNI Z     +--------------------+
+  |  customer kit   |---------------| EPL |---------------|  your kit, or a    |
+  +-----------------+               +-----+               |  cross-connect     |
+                                                          +--------------------+
+```
+
+**Which to use:**
+
+| You have | Buy | Its far end |
+|---|---|---|
+| an ENNI with us (`GET /enni` lists yours) | the Access E-Line: [Connect-Ethernet integration](#connect-ethernet-integration) | your ENNI |
+| no ENNI with us | the EPL, below | one of our datacenters (`GET /geographicSite` lists them) |
+
+Both are the same Connect-Ethernet offerings at the same price: an EPL uses
+`CONNECT-ETHERNET-<rate>` for the line and `CONNECT-ETHERNET-UNI` for each port. You
+choose the product with `productConfiguration.@type`; we never switch it for you.
+
+An EPL request holds three items, plus one optional item:
+
+| Item | `@type` (POQ shown; use `:quote` and `:order` on those endpoints) | `place` |
+|---|---|---|
+| **UNI A**, the port at your end customer's site | `urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:poq` | a `GeographicAddressRef` with the address id from address validation |
+| **UNI Z**, the port at our datacenter | the same Subscriber UNI URN | a `GeographicSiteRef` with the site `id` from [`GET /geographicSite`](#datacenter-sites) |
+| **EPL**, the line between them | `urn:mef:lso:spec:cantata-sonata:epl:v0.1.0:poq` | none: it takes UNI A's |
+| **Cross-connect** (optional), the patch from UNI Z to your equipment in that datacenter | `CROSS_CONNECT`, with offering `CROSS-CONNECT` | none: it takes UNI Z's |
+
+Note the namespace and version: `cantata-sonata` and `v0.1.0`, as in the MEF Billie
+SDK, not the Access E-Line's `sonata` and `v2.0.0`.
+
+**How the items are linked.** Through the item relationships (`qualificationItemRelationship`
+on a POQ, `quoteItemRelationship` on a quote):
+
+- the EPL names UNI A with exactly one `CONNECTS_TO_UNI_A`, and UNI Z with exactly one
+  `CONNECTS_TO_UNI_Z`;
+- the cross-connect names UNI Z with `UNI_REFERENCE`.
+
+The EPL also states `evcEndPoints`: exactly two, one per UNI, each with its rate and
+`uni.href`. The MEF schema requires `uni.href`, but we never read it: the relationships
+decide which UNI is which end. We recommend putting the UNI item's `id` there.
+
+**Refused at POQ and quote, with `422`:**
+
+| Request | Code | `propertyPath` |
+|---|---|---|
+| the EPL names no, or two, `CONNECTS_TO_UNI_A` or `CONNECTS_TO_UNI_Z`, or names an item that is not a Subscriber UNI | `missingProperty` / `invalidValue` | the EPL's relationships |
+| `evcEndPoints` absent, not two, or an end point with no `uni.href` | `missingProperty` / `invalidValue` | `.../productConfiguration/evcEndPoints` |
+| UNI Z's place is not a `GeographicSiteRef` | `invalidValue` | UNI Z's `place/<n>/@type` |
+| UNI Z's site is not one of our datacenters | `referenceNotFound` | UNI Z's `place/<n>/id` |
+| UNI A and UNI Z are the same site. To connect within one datacenter, ask for a cross-connect | `invalidValue` | the EPL's relationships |
+| a cross-connect whose `UNI_REFERENCE` is not an EPL's UNI Z | `invalidValue` | the cross-connect's relationships |
+| on a quote: a Subscriber UNI that no EPL names | `invalidValue` | the UNI item |
+
+UNI A may itself be one of our datacenters: a line between two of them is accepted.
+
+The examples use the convention of the
+[worked integration example](#worked-integration-example). Besides `<ADDRESS_ID>`,
+this flow uses:
+
+| Placeholder | Replace with |
+|---|---|
+| `<SITE_ID>` | the `id` of the datacenter, from `GET /geographicSite` |
+| `<EPL_POQ_ID>` | the top-level `id` of the POQ response |
+| `<EPL_QUOTE_ID>` | the top-level `id` of the quote response |
+
+This 300 Mbps POQ, with a cross-connect, is a complete request template:
+
+```json
+{
+  "externalId": "buyer-demo-epl-poq-001",
+  "instantSyncQualification": true,
+  "provideAlternative": false,
+  "relatedContactInformation": [
+    {
+      "role": "buyerContactInformation",
+      "name": "Integration Contact",
+      "number": "+352123456789",
+      "emailAddress": "integration@example.com"
+    }
+  ],
+  "productOfferingQualificationItem": [
+    {
+      "id": "poq-uni-a",
+      "action": "add",
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:poq"
+        }
+      }
+    },
+    {
+      "id": "poq-uni-z",
+      "action": "add",
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "place": [
+          {
+            "id": "<SITE_ID>",
+            "@type": "GeographicSiteRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:poq"
+        }
+      }
+    },
+    {
+      "id": "poq-epl",
+      "action": "add",
+      "qualificationItemRelationship": [
+        {
+          "id": "poq-uni-a",
+          "relationshipType": "CONNECTS_TO_UNI_A"
+        },
+        {
+          "id": "poq-uni-z",
+          "relationshipType": "CONNECTS_TO_UNI_Z"
+        }
+      ],
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-300"
+        },
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:epl:v0.1.0:poq",
+          "evcEndPoints": [
+            {
+              "uni": {
+                "href": "poq-uni-a"
+              },
+              "ingressBandwidthProfilePerClassofServiceName": [
+                {
+                  "classOfServiceName": "Basic",
+                  "bwpFlow": {
+                    "cir": {
+                      "irValue": 300,
+                      "irUnits": "MBPS"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "uni": {
+                "href": "poq-uni-z"
+              },
+              "ingressBandwidthProfilePerClassofServiceName": [
+                {
+                  "classOfServiceName": "Basic",
+                  "bwpFlow": {
+                    "cir": {
+                      "irValue": 300,
+                      "irUnits": "MBPS"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "poq-xc",
+      "action": "add",
+      "qualificationItemRelationship": [
+        {
+          "id": "poq-uni-z",
+          "relationshipType": "UNI_REFERENCE"
+        }
+      ],
+      "product": {
+        "productOffering": {
+          "id": "CROSS-CONNECT"
+        },
+        "productConfiguration": {
+          "@type": "CROSS_CONNECT"
+        }
+      }
+    }
+  ]
+}
+```
+
+`ingressBandwidthProfilePerClassofServiceName` is spelt with a lower-case `of`, as in
+the MEF EPL schema (the Access E-Line's is `...PerClassOfServiceName`).
+
+**What the POQ answers, per item:**
+
+| Item | Answer |
+|---|---|
+| UNI A | the usual fibre check at the address, as for an Access E-Line |
+| UNI Z | `green`, `On-Net`: we are in the datacenter |
+| EPL | the worse of its two UNIs' answers. A red address makes the EPL red with the usual reason |
+| cross-connect | its UNI Z's answer |
+
+Every green or yellow item states the installation interval (40 working days); a red
+one states none.
+
+### EPL quote
+
+Save this as `epl-quote-request.json`, replacing `<ADDRESS_ID>`, `<SITE_ID>` and
+`<EPL_POQ_ID>`. Each item names the POQ item it was qualified in. Configuration URNs
+now end in `:quote`, and the item relationship is `quoteItemRelationship`:
+
+```json
+{
+  "externalId": "buyer-demo-epl-quote-001",
+  "buyerRequestedQuoteLevel": "firm",
+  "instantSyncQuote": true,
+  "quoteItem": [
+    {
+      "id": "quote-uni-a",
+      "action": "add",
+      "productOfferingQualificationItem": {
+        "id": "poq-uni-a",
+        "productOfferingQualificationId": "<EPL_POQ_ID>"
+      },
+      "requestedQuoteItemTerm": {
+        "duration": {
+          "amount": 12,
+          "units": "calendarMonths"
+        }
+      },
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:quote"
+        }
+      }
+    },
+    {
+      "id": "quote-uni-z",
+      "action": "add",
+      "productOfferingQualificationItem": {
+        "id": "poq-uni-z",
+        "productOfferingQualificationId": "<EPL_POQ_ID>"
+      },
+      "requestedQuoteItemTerm": {
+        "duration": {
+          "amount": 12,
+          "units": "calendarMonths"
+        }
+      },
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "place": [
+          {
+            "id": "<SITE_ID>",
+            "@type": "GeographicSiteRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:quote"
+        }
+      }
+    },
+    {
+      "id": "quote-epl",
+      "action": "add",
+      "productOfferingQualificationItem": {
+        "id": "poq-epl",
+        "productOfferingQualificationId": "<EPL_POQ_ID>"
+      },
+      "quoteItemRelationship": [
+        {
+          "id": "quote-uni-a",
+          "relationshipType": "CONNECTS_TO_UNI_A"
+        },
+        {
+          "id": "quote-uni-z",
+          "relationshipType": "CONNECTS_TO_UNI_Z"
+        }
+      ],
+      "requestedQuoteItemTerm": {
+        "duration": {
+          "amount": 12,
+          "units": "calendarMonths"
+        }
+      },
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-300"
+        },
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:epl:v0.1.0:quote",
+          "evcEndPoints": [
+            {
+              "uni": {
+                "href": "quote-uni-a"
+              },
+              "ingressBandwidthProfilePerClassofServiceName": [
+                {
+                  "classOfServiceName": "Basic",
+                  "bwpFlow": {
+                    "cir": {
+                      "irValue": 300,
+                      "irUnits": "MBPS"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "uni": {
+                "href": "quote-uni-z"
+              },
+              "ingressBandwidthProfilePerClassofServiceName": [
+                {
+                  "classOfServiceName": "Basic",
+                  "bwpFlow": {
+                    "cir": {
+                      "irValue": 300,
+                      "irUnits": "MBPS"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "quote-xc",
+      "action": "add",
+      "productOfferingQualificationItem": {
+        "id": "poq-xc",
+        "productOfferingQualificationId": "<EPL_POQ_ID>"
+      },
+      "quoteItemRelationship": [
+        {
+          "id": "quote-uni-z",
+          "relationshipType": "UNI_REFERENCE"
+        }
+      ],
+      "requestedQuoteItemTerm": {
+        "duration": {
+          "amount": 12,
+          "units": "calendarMonths"
+        }
+      },
+      "product": {
+        "productOffering": {
+          "id": "CROSS-CONNECT"
+        },
+        "productConfiguration": {
+          "@type": "CROSS_CONNECT"
+        }
+      }
+    }
+  ]
+}
+```
+
+**How it is priced:**
+
+- **The EPL** carries the line's price, exactly as an Access E-Line at the same
+  offering and term, discounts included. If UNI A is in one of our datacenters, your
+  price list's datacenter price applies, as for an Access E-Line. The datacenter at
+  UNI Z never changes the price.
+- **The two UNIs** are not charged.
+- **The cross-connect** has its own price on your price list, which can differ by
+  datacenter. If it is not available at that datacenter on your price list, the quote
+  is refused with `422 referenceNotFound` on its `productOffering/id`. Quote the EPL
+  without it, or contact us.
+
+The cross-connect is optional: leave the item out to make your own arrangements in the
+datacenter. A budgetary quote needs no POQ, as for every product. The quote states are
+the usual ones: see [Quote states](#quote-states).
+
+The quote checks the same request shape as the POQ, so a quote never accepts what
+the POQ refused. Each item must match the POQ item it names, its datacenter included.
+
+### EPL order
+
+**Submitting this request places an order.** Save this as `epl-order-request.json`,
+replacing `<ADDRESS_ID>`, `<SITE_ID>` and `<EPL_QUOTE_ID>`. Each item names the quote
+item it orders, and restates its product with URNs ending in `:order`:
+
+```json
+{
+  "externalId": "buyer-demo-epl-order-001",
+  "relatedContactInformation": [
+    {
+      "role": "productOrderContact",
+      "name": "Integration Contact",
+      "emailAddress": "integration@example.com",
+      "number": "+352123456789"
+    }
+  ],
+  "productOrderItem": [
+    {
+      "id": "order-uni-a",
+      "action": "add",
+      "quoteItem": {
+        "id": "quote-uni-a",
+        "quoteId": "<EPL_QUOTE_ID>"
+      },
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:order"
+        }
+      }
+    },
+    {
+      "id": "order-uni-z",
+      "action": "add",
+      "quoteItem": {
+        "id": "quote-uni-z",
+        "quoteId": "<EPL_QUOTE_ID>"
+      },
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "place": [
+          {
+            "id": "<SITE_ID>",
+            "@type": "GeographicSiteRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:order"
+        }
+      }
+    },
+    {
+      "id": "order-epl",
+      "action": "add",
+      "quoteItem": {
+        "id": "quote-epl",
+        "quoteId": "<EPL_QUOTE_ID>"
+      },
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-300"
+        },
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:epl:v0.1.0:order",
+          "evcEndPoints": [
+            {
+              "uni": {
+                "href": "quote-uni-a"
+              },
+              "ingressBandwidthProfilePerClassofServiceName": [
+                {
+                  "classOfServiceName": "Basic",
+                  "bwpFlow": {
+                    "cir": {
+                      "irValue": 300,
+                      "irUnits": "MBPS"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "uni": {
+                "href": "quote-uni-z"
+              },
+              "ingressBandwidthProfilePerClassofServiceName": [
+                {
+                  "classOfServiceName": "Basic",
+                  "bwpFlow": {
+                    "cir": {
+                      "irValue": 300,
+                      "irUnits": "MBPS"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "order-xc",
+      "action": "add",
+      "quoteItem": {
+        "id": "quote-xc",
+        "quoteId": "<EPL_QUOTE_ID>"
+      },
+      "product": {
+        "productOffering": {
+          "id": "CROSS-CONNECT"
+        },
+        "productConfiguration": {
+          "@type": "CROSS_CONNECT"
+        }
+      }
+    }
+  ]
+}
+```
+
+An order may take part of a quote, but never part of a line. Refused with
+`422 invalidValue` on the item's `quoteItem/id`:
+
+- an EPL without both its UNIs;
+- a Subscriber UNI without its EPL;
+- a cross-connect without its EPL.
+
+Otherwise an EPL order follows exactly the rules of an Access E-Line order. It starts
+`acknowledged`, and the quote moves to `accepted`.
+
+---
+
 ## Retrieval and filtering
 
 Use resource ids for individual GETs and your own `externalId` for collection filters:
@@ -2335,7 +2896,8 @@ GET /geographicSite/{id}
 ```
 
 Lists the datacenters where we are present, in Billie's `GeographicSite` shape
-(MEF 122). Every authenticated caller gets the same list. It is read live, so a
+(MEF 122). An [EPL](#epl-to-a-datacenter) ends at one of them: name it by its `id`
+in a `GeographicSiteRef`. Every authenticated caller gets the same list. It is read live, so a
 datacenter we add or remove appears or disappears here at once. Store a site's `id`,
 not its position in the list or its count.
 
@@ -2390,7 +2952,8 @@ GET /enni
 ```
 
 Lists **your own** ENNIs, the handovers between our network and yours. These are
-what an Access E-Line ends at. This is a **Cegecom extension**, not part of MEF
+what an Access E-Line ends at. With none, buy an [EPL to a datacenter](#epl-to-a-datacenter)
+instead. This is a **Cegecom extension**, not part of MEF
 Billie, which has no way to list ENNIs.
 
 You see only the ENNIs assigned to your API key's account, never another operator's.
@@ -2489,6 +3052,10 @@ An item may inherit another item's location through
 `qualificationItemRelationship: UNI_REFERENCE`, which is how a connection between two
 ends is described without repeating the address.
 
+An EPL is the exception to "independently": it takes the worse of its two UNIs'
+answers, and a cross-connect its UNI Z's. See
+[EPL to a datacenter](#epl-to-a-datacenter).
+
 ---
 
 ### Quote
@@ -2538,7 +3105,7 @@ past that date is refused with `422 invalidValue` on
 `productOfferingQualificationId`; qualify again.
 
 **Every item needs an install location:** `product.place`, or for an Access E-Line its
-UNI's. An item with neither is refused with `422 missingProperty` on
+UNI's, for an EPL its UNI A's, and for a cross-connect its UNI Z's. An item with neither is refused with `422 missingProperty` on
 `/quoteItem/{n}/product/place`.
 
 Each item must describe the product its POQ item qualified: see
@@ -2563,7 +3130,7 @@ names only a `productSpecification` is refused with `422 missingProperty`.
 **A quote item comes back under the id you gave it.** We do not rename items.
 
 **Some items are delivered but not charged.** A UNI port supplied with an Access E-Line
-is priced as part of the connection, so its `quoteItemPrice` is an empty array.
+or an EPL is priced as part of the connection, so its `quoteItemPrice` is an empty array.
 This means no separate charge is quoted for the port, rather than a zero-priced
 standalone product.
 
@@ -2572,6 +3139,9 @@ states none — the bandwidth belongs to the Access E-Line that terminates on it
 that is the item the price is on. Name it on the UNI quote item; the POQ answer returns
 it, so you can take it from there rather than hard-coding it. Any other offering id on
 a UNI item is refused with `422 referenceNotFound`.
+
+**An EPL and its cross-connect** are priced as set out under
+[EPL quote](#epl-quote), and the request shape is checked as at POQ.
 
 **One Access E-Line per UNI.** Each Access E-Line names the UNI it terminates on, each
 UNI carries exactly one Access E-Line, and a UNI is not quoted without one. A second
@@ -2639,7 +3209,8 @@ unique, and a quote item can be ordered once: two order items naming the same qu
 item are refused.
 
 **An Access E-Line and its UNI are ordered together.** Ordering either without the
-other is refused with `422 invalidValue`.
+other is refused with `422 invalidValue`. So are an EPL and both its UNIs, and a
+cross-connect and its EPL: see [EPL order](#epl-order).
 
 **Placing an order accepts its quote** — MEF 80: *"The ACCEPTED state is set by the
 Seller. It is triggered by a Product Order."* The order and the acceptance are written
@@ -2707,6 +3278,20 @@ list.
       "quote": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:quote",
       "order": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:order"
     },
+    "productConfigurationTypes": [
+      {
+        "name": "Access E-Line",
+        "poq": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:poq",
+        "quote": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:quote",
+        "order": "urn:mef:lso:spec:sonata:access-eline:v2.0.0:order"
+      },
+      {
+        "name": "EPL",
+        "poq": "urn:mef:lso:spec:cantata-sonata:epl:v0.1.0:poq",
+        "quote": "urn:mef:lso:spec:cantata-sonata:epl:v0.1.0:quote",
+        "order": "urn:mef:lso:spec:cantata-sonata:epl:v0.1.0:order"
+      }
+    ],
     "bandwidth": { "downMbps": 300, "upMbps": 300 },
     "terms": ["12", "36"],
     "soldSeparately": true
@@ -2719,6 +3304,26 @@ list.
       "quote": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:quote",
       "order": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:order"
     },
+    "productConfigurationTypes": [
+      {
+        "name": "Operator UNI",
+        "poq": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:poq",
+        "quote": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:quote",
+        "order": "urn:mef:lso:spec:sonata:carrier-ethernet-operator-uni:v2.0.0:order"
+      },
+      {
+        "name": "Subscriber UNI",
+        "poq": "urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:poq",
+        "quote": "urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:quote",
+        "order": "urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:order"
+      }
+    ],
+    "soldSeparately": false
+  },
+  {
+    "id": "CROSS-CONNECT",
+    "name": "Cross-connect",
+    "productConfigurationType": "CROSS_CONNECT",
     "soldSeparately": false
   },
   {
@@ -2740,10 +3345,11 @@ list.
 | Field | Use it as |
 |---|---|
 | `id` | `product.productOffering.id` |
-| `productConfigurationType` | `product.productConfiguration.@type`. For Connect-Ethernet, the URN for the endpoint you are calling - each endpoint accepts only its own |
+| `productConfigurationType` | `product.productConfiguration.@type`. For Connect-Ethernet, the URN for the endpoint you are calling - each endpoint accepts only its own. On a Connect-Ethernet offering it is the Access E-Line's (or Operator UNI's) |
+| `productConfigurationTypes` | Connect-Ethernet only: every product the offering can be quoted as, by `name`, with its URN per endpoint. `CONNECT-ETHERNET-<rate>` is an Access E-Line or an [EPL](#epl-to-a-datacenter); `CONNECT-ETHERNET-UNI` is an Operator UNI or a Subscriber UNI |
 | `bandwidth` | the rates your request must state, in Mbps |
 | `terms` | the contract terms, in months, you can quote |
-| `soldSeparately` | `false` for the UNI: quote and order it together with an Access E-Line, never alone. It carries no term or bandwidth |
+| `soldSeparately` | `false` for the UNI: quote and order it with its Access E-Line or EPL, never alone. `false` for the cross-connect: quote and order it with its EPL. Neither carries a term or bandwidth |
 | `options` | Online-Business and Online-Corporate only. Put `prefix` in the property `field` names. The option marked `default` is what you get when you state no WAN prefix |
 
 ---
@@ -2913,6 +3519,11 @@ Validate each saved address again and store the id returned.
 |---|---|---|
 | `GET /geographicSite` and `GET /geographicSite/{id}` | not served | list our datacenters as Billie `GeographicSite`s; a site's `id` is its building's address id. See [Datacenter sites](#datacenter-sites) |
 | `GET /enni` | not served; your ENNI reference came from us outside the API | lists your own ENNIs with their reference, carrier, location and capacity. See [Your ENNIs](#your-ennis) |
+| Connect-Ethernet as an EPL to one of our datacenters | Connect-Ethernet only as an Access E-Line, to your own ENNI | also an EPL (`urn:mef:lso:spec:cantata-sonata:epl:v0.1.0:*`) with a Subscriber UNI at each end, through POQ, Quote and Order, at the Access E-Line's price. See [EPL to a datacenter](#epl-to-a-datacenter) |
+| Cross-connect | not sold | `CROSS-CONNECT`, an optional item of an EPL at its datacenter end, priced on your price list |
+| `GET /productOffering`: `productConfigurationTypes` on `CONNECT-ETHERNET-*` and `CONNECT-ETHERNET-UNI` | absent | every product the offering can be quoted as, with its URN per endpoint. `productConfigurationType` is unchanged |
+| `GET /productOffering`: a `CROSS-CONNECT` entry | absent | listed, `soldSeparately: false`, when your price list prices it |
+| An Access E-Line refused for its ENNI reference | the message said what was wrong | the same code and `propertyPath`; the message also suggests an EPL to one of our datacenters |
 
 ### 15 December 2026 - Breaking
 
