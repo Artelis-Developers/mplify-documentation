@@ -2056,6 +2056,7 @@ this flow uses:
 | `<SITE_ID>` | the `id` of the datacenter, from `GET /geographicSite` |
 | `<EPL_POQ_ID>` | the top-level `id` of the POQ response |
 | `<EPL_QUOTE_ID>` | the top-level `id` of the quote response |
+| `<EPL_ORDER_ID>` | the top-level `id` of the order response |
 
 This 300 Mbps POQ, with a cross-connect, is a complete request template:
 
@@ -2203,6 +2204,242 @@ the MEF EPL schema (the Access E-Line's is `...PerClassOfServiceName`).
 
 Every green or yellow item states the installation interval (40 working days); a red
 one states none.
+
+<details>
+<summary>Example response (<code>201 Created</code>): every item green. Use its top-level <code>id</code> as <code>&lt;EPL_POQ_ID&gt;</code></summary>
+
+```json
+{
+  "id": "<EPL_POQ_ID>",
+  "href": "https://<host>/<stage>/billie/productOfferingQualification/<EPL_POQ_ID>",
+  "externalId": "buyer-demo-epl-poq-001",
+  "state": "done.ready",
+  "instantSyncQualification": true,
+  "provideAlternative": false,
+  "effectiveQualificationDate": "2026-12-18T13:02:35.700236Z",
+  "expectedPOQCompletionDate": "2026-12-18T13:02:35.700236Z",
+  "relatedContactInformation": [
+    {
+      "role": "buyerContactInformation",
+      "name": "Integration Contact",
+      "number": "+352123456789",
+      "emailAddress": "integration@example.com"
+    },
+    {
+      "role": "sellerContactInformation",
+      "name": "Cegecom Sales",
+      "organization": "Cegecom",
+      "number": "+352264991",
+      "emailAddress": "sales@cegecom.lu",
+      "postalAddress": {
+        "@type": "FieldedAddress",
+        "role": "postalAddress",
+        "streetName": "Rue Jean Piret",
+        "streetNr": "3",
+        "postcode": "2350",
+        "locality": "Gasperich",
+        "city": "Luxembourg",
+        "country": "Luxembourg"
+      }
+    }
+  ],
+  "productOfferingQualificationItem": [
+    {
+      "id": "poq-uni-a",
+      "action": "add",
+      "state": "done.ready",
+      "serviceabilityConfidence": "green",
+      "serviceabilityConfidenceReason": "Fiber available",
+      "subjectToFeasibilityCheck": false,
+      "alternateProductOfferingProposal": [],
+      "installationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "guaranteedUntilDate": "2027-12-18T13:02:35.700185Z",
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:poq"
+        }
+      },
+      "terminationError": [],
+      "stateChange": [
+        {
+          "state": "done.ready",
+          "changeReason": "POQ item processing completed.",
+          "changeDate": "2026-12-18T13:02:35.700068+00:00"
+        }
+      ]
+    },
+    {
+      "id": "poq-uni-z",
+      "action": "add",
+      "state": "done.ready",
+      "serviceabilityConfidence": "green",
+      "serviceabilityConfidenceReason": "On-Net",
+      "subjectToFeasibilityCheck": false,
+      "alternateProductOfferingProposal": [],
+      "installationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "guaranteedUntilDate": "2027-12-18T13:02:35.700207Z",
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "place": [
+          {
+            "id": "<SITE_ID>",
+            "@type": "GeographicSiteRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:poq"
+        }
+      },
+      "terminationError": [],
+      "stateChange": [
+        {
+          "state": "done.ready",
+          "changeReason": "POQ item processing completed.",
+          "changeDate": "2026-12-18T13:02:35.700068+00:00"
+        }
+      ]
+    },
+    {
+      "id": "poq-epl",
+      "action": "add",
+      "state": "done.ready",
+      "qualificationItemRelationship": [
+        {
+          "id": "poq-uni-a",
+          "relationshipType": "CONNECTS_TO_UNI_A"
+        },
+        {
+          "id": "poq-uni-z",
+          "relationshipType": "CONNECTS_TO_UNI_Z"
+        }
+      ],
+      "serviceabilityConfidence": "green",
+      "serviceabilityConfidenceReason": "Fiber available",
+      "subjectToFeasibilityCheck": false,
+      "alternateProductOfferingProposal": [],
+      "installationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "guaranteedUntilDate": "2027-12-18T13:02:35.700227Z",
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-300"
+        },
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:epl:v0.1.0:poq",
+          "evcEndPoints": [
+            {
+              "uni": {
+                "href": "poq-uni-a"
+              },
+              "ingressBandwidthProfilePerClassofServiceName": [
+                {
+                  "classOfServiceName": "Basic",
+                  "bwpFlow": {
+                    "cir": {
+                      "irValue": 300,
+                      "irUnits": "MBPS"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "uni": {
+                "href": "poq-uni-z"
+              },
+              "ingressBandwidthProfilePerClassofServiceName": [
+                {
+                  "classOfServiceName": "Basic",
+                  "bwpFlow": {
+                    "cir": {
+                      "irValue": 300,
+                      "irUnits": "MBPS"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "terminationError": [],
+      "stateChange": [
+        {
+          "state": "done.ready",
+          "changeReason": "POQ item processing completed.",
+          "changeDate": "2026-12-18T13:02:35.700068+00:00"
+        }
+      ]
+    },
+    {
+      "id": "poq-xc",
+      "action": "add",
+      "state": "done.ready",
+      "qualificationItemRelationship": [
+        {
+          "id": "poq-uni-z",
+          "relationshipType": "UNI_REFERENCE"
+        }
+      ],
+      "serviceabilityConfidence": "green",
+      "serviceabilityConfidenceReason": "On-Net",
+      "subjectToFeasibilityCheck": false,
+      "alternateProductOfferingProposal": [],
+      "installationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "guaranteedUntilDate": "2027-12-18T13:02:35.700233Z",
+      "product": {
+        "productOffering": {
+          "id": "CROSS-CONNECT"
+        },
+        "productConfiguration": {
+          "@type": "CROSS_CONNECT"
+        }
+      },
+      "terminationError": [],
+      "stateChange": [
+        {
+          "state": "done.ready",
+          "changeReason": "POQ item processing completed.",
+          "changeDate": "2026-12-18T13:02:35.700068+00:00"
+        }
+      ]
+    }
+  ],
+  "stateChange": [
+    {
+      "state": "done.ready",
+      "changeReason": "POQ processing completed",
+      "changeDate": "2026-12-18T13:02:35.700236Z"
+    }
+  ]
+}
+```
+
+</details>
 
 ### EPL quote
 
@@ -2391,6 +2628,353 @@ the usual ones: see [Quote states](#quote-states).
 The quote checks the same request shape as the POQ, so a quote never accepts what
 the POQ refused. Each item must match the POQ item it names, its datacenter included.
 
+<details>
+<summary>Example response (<code>201 Created</code>): prices are illustrative. Use its top-level <code>id</code> as <code>&lt;EPL_QUOTE_ID&gt;</code></summary>
+
+```json
+{
+  "id": "<EPL_QUOTE_ID>",
+  "href": "https://<host>/<stage>/billie/quote/<EPL_QUOTE_ID>",
+  "externalId": "buyer-demo-epl-quote-001",
+  "state": "approved.orderable",
+  "quoteLevel": "firm",
+  "buyerRequestedQuoteLevel": "firm",
+  "instantSyncQuote": true,
+  "effectiveQuoteCompletionDate": "2026-12-18T13:02:35.702024Z",
+  "expectedQuoteCompletionDate": "2026-12-18T13:04:35.702024Z",
+  "quoteDate": "2026-12-18T13:02:35.702024Z",
+  "validFor": {
+    "startDateTime": "2026-12-18T13:02:35.702024Z",
+    "endDateTime": "2027-03-18T13:02:35.702024Z"
+  },
+  "relatedContactInformation": [
+    {
+      "role": "sellerContactInformation",
+      "name": "Cegecom Sales",
+      "organization": "Cegecom",
+      "number": "+352264991",
+      "emailAddress": "sales@cegecom.lu",
+      "postalAddress": {
+        "@type": "FieldedAddress",
+        "role": "postalAddress",
+        "streetName": "Rue Jean Piret",
+        "streetNr": "3",
+        "postcode": "2350",
+        "locality": "Gasperich",
+        "city": "Luxembourg",
+        "country": "Luxembourg"
+      }
+    }
+  ],
+  "note": [],
+  "quoteItem": [
+    {
+      "id": "quote-uni-a",
+      "action": "add",
+      "state": "approved.orderable",
+      "productOfferingQualificationItem": {
+        "id": "poq-uni-a",
+        "productOfferingQualificationId": "<EPL_POQ_ID>"
+      },
+      "quoteItemRelationship": [],
+      "subjectToFeasibilityCheck": false,
+      "quoteItemInstallationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "requestedQuoteItemTerm": {
+        "duration": {
+          "amount": 12,
+          "units": "calendarMonths"
+        }
+      },
+      "quoteItemTerm": [
+        {
+          "duration": {
+            "amount": 12,
+            "units": "calendarMonths"
+          },
+          "rollInterval": {
+            "amount": 1,
+            "units": "calendarMonths"
+          }
+        }
+      ],
+      "quoteItemPrice": [],
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productRelationship": [],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:quote"
+        }
+      },
+      "relatedContactInformation": [],
+      "note": [],
+      "terminationError": []
+    },
+    {
+      "id": "quote-uni-z",
+      "action": "add",
+      "state": "approved.orderable",
+      "productOfferingQualificationItem": {
+        "id": "poq-uni-z",
+        "productOfferingQualificationId": "<EPL_POQ_ID>"
+      },
+      "quoteItemRelationship": [],
+      "subjectToFeasibilityCheck": false,
+      "quoteItemInstallationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "requestedQuoteItemTerm": {
+        "duration": {
+          "amount": 12,
+          "units": "calendarMonths"
+        }
+      },
+      "quoteItemTerm": [
+        {
+          "duration": {
+            "amount": 12,
+            "units": "calendarMonths"
+          },
+          "rollInterval": {
+            "amount": 1,
+            "units": "calendarMonths"
+          }
+        }
+      ],
+      "quoteItemPrice": [],
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "place": [
+          {
+            "id": "<SITE_ID>",
+            "@type": "GeographicSiteRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productRelationship": [],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:quote"
+        }
+      },
+      "relatedContactInformation": [],
+      "note": [],
+      "terminationError": []
+    },
+    {
+      "id": "quote-epl",
+      "action": "add",
+      "state": "approved.orderable",
+      "productOfferingQualificationItem": {
+        "id": "poq-epl",
+        "productOfferingQualificationId": "<EPL_POQ_ID>"
+      },
+      "quoteItemRelationship": [
+        {
+          "id": "quote-uni-a",
+          "relationshipType": "CONNECTS_TO_UNI_A"
+        },
+        {
+          "id": "quote-uni-z",
+          "relationshipType": "CONNECTS_TO_UNI_Z"
+        }
+      ],
+      "subjectToFeasibilityCheck": false,
+      "quoteItemInstallationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "requestedQuoteItemTerm": {
+        "duration": {
+          "amount": 12,
+          "units": "calendarMonths"
+        }
+      },
+      "quoteItemTerm": [
+        {
+          "duration": {
+            "amount": 12,
+            "units": "calendarMonths"
+          },
+          "rollInterval": {
+            "amount": 1,
+            "units": "calendarMonths"
+          }
+        }
+      ],
+      "quoteItemPrice": [
+        {
+          "name": "Installation Fee",
+          "description": "One-time installation and setup fee",
+          "priceType": "nonRecurring",
+          "price": {
+            "dutyFreeAmount": {
+              "value": 50.0,
+              "unit": "EUR"
+            }
+          }
+        },
+        {
+          "name": "Monthly Service Fee",
+          "description": "300 Mbps service monthly fee",
+          "priceType": "recurring",
+          "recurringChargePeriod": "month",
+          "price": {
+            "dutyFreeAmount": {
+              "value": 100.0,
+              "unit": "EUR"
+            }
+          }
+        }
+      ],
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-300"
+        },
+        "productRelationship": [],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:epl:v0.1.0:quote",
+          "evcEndPoints": [
+            {
+              "uni": {
+                "href": "quote-uni-a"
+              },
+              "ingressBandwidthProfilePerClassofServiceName": [
+                {
+                  "classOfServiceName": "Basic",
+                  "bwpFlow": {
+                    "cir": {
+                      "irValue": 300,
+                      "irUnits": "MBPS"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "uni": {
+                "href": "quote-uni-z"
+              },
+              "ingressBandwidthProfilePerClassofServiceName": [
+                {
+                  "classOfServiceName": "Basic",
+                  "bwpFlow": {
+                    "cir": {
+                      "irValue": 300,
+                      "irUnits": "MBPS"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "relatedContactInformation": [],
+      "note": [],
+      "terminationError": []
+    },
+    {
+      "id": "quote-xc",
+      "action": "add",
+      "state": "approved.orderable",
+      "productOfferingQualificationItem": {
+        "id": "poq-xc",
+        "productOfferingQualificationId": "<EPL_POQ_ID>"
+      },
+      "quoteItemRelationship": [
+        {
+          "id": "quote-uni-z",
+          "relationshipType": "UNI_REFERENCE"
+        }
+      ],
+      "subjectToFeasibilityCheck": false,
+      "quoteItemInstallationInterval": {
+        "amount": 40,
+        "units": "businessDays"
+      },
+      "requestedQuoteItemTerm": {
+        "duration": {
+          "amount": 12,
+          "units": "calendarMonths"
+        }
+      },
+      "quoteItemTerm": [
+        {
+          "duration": {
+            "amount": 12,
+            "units": "calendarMonths"
+          },
+          "rollInterval": {
+            "amount": 1,
+            "units": "calendarMonths"
+          }
+        }
+      ],
+      "quoteItemPrice": [
+        {
+          "name": "Installation Fee",
+          "description": "One-time installation and setup fee",
+          "priceType": "nonRecurring",
+          "price": {
+            "dutyFreeAmount": {
+              "value": 30.0,
+              "unit": "EUR"
+            }
+          }
+        },
+        {
+          "name": "Monthly Service Fee",
+          "description": "Recurring monthly service fee",
+          "priceType": "recurring",
+          "recurringChargePeriod": "month",
+          "price": {
+            "dutyFreeAmount": {
+              "value": 20.0,
+              "unit": "EUR"
+            }
+          }
+        }
+      ],
+      "product": {
+        "productOffering": {
+          "id": "CROSS-CONNECT"
+        },
+        "productRelationship": [],
+        "productConfiguration": {
+          "@type": "CROSS_CONNECT"
+        }
+      },
+      "relatedContactInformation": [],
+      "note": [],
+      "terminationError": []
+    }
+  ],
+  "stateChange": [
+    {
+      "state": "approved.orderable",
+      "changeDate": "2026-12-18T13:02:35.702024Z",
+      "changeReason": "Quote processing completed successfully."
+    }
+  ]
+}
+```
+
+</details>
+
 ### EPL order
 
 **Submitting this request places an order.** Save this as `epl-order-request.json`,
@@ -2534,6 +3118,172 @@ An order may take part of a quote, but never part of a line. Refused with
 
 Otherwise an EPL order follows exactly the rules of an Access E-Line order. It starts
 `acknowledged`, and the quote moves to `accepted`.
+
+<details>
+<summary>Example response (<code>201 Created</code>)</summary>
+
+```json
+{
+  "id": "<EPL_ORDER_ID>",
+  "href": "https://<host>/<stage>/billie/productOrder/<EPL_ORDER_ID>",
+  "externalId": "buyer-demo-epl-order-001",
+  "state": "acknowledged",
+  "orderDate": "2026-12-18T13:02:35.703527+00:00",
+  "relatedContactInformation": [
+    {
+      "role": "productOrderContact",
+      "name": "Integration Contact",
+      "emailAddress": "integration@example.com",
+      "number": "+352123456789"
+    },
+    {
+      "role": "sellerContact",
+      "name": "Cegecom Sales",
+      "organization": "Cegecom",
+      "number": "+352264991",
+      "emailAddress": "sales@cegecom.lu",
+      "postalAddress": {
+        "@type": "FieldedAddress",
+        "role": "postalAddress",
+        "streetName": "Rue Jean Piret",
+        "streetNr": "3",
+        "postcode": "2350",
+        "locality": "Gasperich",
+        "city": "Luxembourg",
+        "country": "Luxembourg"
+      }
+    }
+  ],
+  "note": [],
+  "productOrderItem": [
+    {
+      "id": "order-uni-a",
+      "action": "add",
+      "state": "acknowledged",
+      "quoteItem": {
+        "id": "quote-uni-a",
+        "quoteId": "<EPL_QUOTE_ID>"
+      },
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "place": [
+          {
+            "id": "<ADDRESS_ID>",
+            "@type": "GeographicAddressRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:order"
+        }
+      }
+    },
+    {
+      "id": "order-uni-z",
+      "action": "add",
+      "state": "acknowledged",
+      "quoteItem": {
+        "id": "quote-uni-z",
+        "quoteId": "<EPL_QUOTE_ID>"
+      },
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-UNI"
+        },
+        "place": [
+          {
+            "id": "<SITE_ID>",
+            "@type": "GeographicSiteRef",
+            "role": "INSTALL_LOCATION"
+          }
+        ],
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:carrier-ethernet-subscriber-uni:v0.1.0:order"
+        }
+      }
+    },
+    {
+      "id": "order-epl",
+      "action": "add",
+      "state": "acknowledged",
+      "quoteItem": {
+        "id": "quote-epl",
+        "quoteId": "<EPL_QUOTE_ID>"
+      },
+      "product": {
+        "productOffering": {
+          "id": "CONNECT-ETHERNET-300"
+        },
+        "productConfiguration": {
+          "@type": "urn:mef:lso:spec:cantata-sonata:epl:v0.1.0:order",
+          "evcEndPoints": [
+            {
+              "uni": {
+                "href": "quote-uni-a"
+              },
+              "ingressBandwidthProfilePerClassofServiceName": [
+                {
+                  "classOfServiceName": "Basic",
+                  "bwpFlow": {
+                    "cir": {
+                      "irValue": 300,
+                      "irUnits": "MBPS"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "uni": {
+                "href": "quote-uni-z"
+              },
+              "ingressBandwidthProfilePerClassofServiceName": [
+                {
+                  "classOfServiceName": "Basic",
+                  "bwpFlow": {
+                    "cir": {
+                      "irValue": 300,
+                      "irUnits": "MBPS"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "order-xc",
+      "action": "add",
+      "state": "acknowledged",
+      "quoteItem": {
+        "id": "quote-xc",
+        "quoteId": "<EPL_QUOTE_ID>"
+      },
+      "product": {
+        "productOffering": {
+          "id": "CROSS-CONNECT"
+        },
+        "productConfiguration": {
+          "@type": "CROSS_CONNECT"
+        }
+      }
+    }
+  ],
+  "stateChange": [
+    {
+      "state": "acknowledged",
+      "reason": "Order received",
+      "changeDate": "2026-12-18T13:02:35.703527+00:00"
+    }
+  ]
+}
+```
+
+</details>
 
 ---
 
