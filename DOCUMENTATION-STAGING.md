@@ -14,7 +14,7 @@ angle brackets, such as `<ADDRESS_ID>`, is a **placeholder**: replace it, bracke
 included, with your own value. See [About this document](#about-this-document) for
 how the examples were checked.
 
-**Latest change:** Upcoming (Additive), Connect-Ethernet as an EPL to our datacenters, with `GET /geographicSite` and `GET /enni` - see [Changelog](#changelog).
+**Latest change:** Upcoming (Breaking), four addresses are no longer our datacenters; also new, Connect-Ethernet as an EPL to our datacenters, with `GET /geographicSite` and `GET /enni` - see [Changelog](#changelog).
 
 New here? Read the **Getting started** list under [Contents](#contents) in order: it
 takes you from the products we sell to a placed order. The
@@ -4262,6 +4262,12 @@ production. It is dated with the day it reaches production.
 **Integrated before November 2026?** Every entry from 4 November 2026 onwards applies
 to you. Above all: **address ids issued before 13 November 2026 no longer work.**
 Validate each saved address again and store the id returned.
+
+### Upcoming - Breaking - on staging, not yet in production
+
+| Change | Before | Now |
+|---|---|---|
+| Four addresses are no longer our datacenters: 2 and 4 Rue Edmond Reuter, Contern (`696001053260100024`, `696001053260100025`); 4 Rue de l'Etang, Contern (`696001053260100027`); Findel Airport (`696001013600100001`) | answered green `On-Net` for every product, and quoted at your price list's datacenter price | qualified and priced like any other address. They are not listed by `GET /geographicSite`, and an EPL ending at one is refused with `422 referenceNotFound`. Already in effect on both environments since 21 December 2026: our address data is shared |
 
 ### Upcoming - Additive - on staging, not yet in production
 
