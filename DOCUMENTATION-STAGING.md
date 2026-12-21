@@ -3545,7 +3545,7 @@ Take `bestMatchGeographicAddress.id` and use it as a `place` on the next step.
 |---|---|---|
 | `success` | `bestMatchGeographicAddress` | the building you sent |
 | `partial` | `alternateGeographicAddress` only | no exact match; these are the buildings in the same postcode that may be the one you meant, best first (see [When there is no exact match](#a-quarter-as-the-city)). Review one before using its id |
-| `fail` | neither | no match, and no alternatives (or `provideAlternative` was not `true`) |
+| `fail` | neither | no match, and no alternatives (or you sent `provideAlternative: false`) |
 
 The best match and each alternative is **our** record of the building: a
 `FieldedAddress` with `id`, `href`, and the street, number, postcode and city as we
@@ -3572,7 +3572,7 @@ each.
 
 <a id="a-quarter-as-the-city"></a>
 
-**When there is no exact match.** With `provideAlternative: true`, you receive the
+**When there is no exact match.** Unless you send `provideAlternative: false`, you receive the
 buildings in the postcode you sent that may be the one you meant, from the first of
 these that finds any - never padded with the next:
 
@@ -3667,7 +3667,7 @@ apartment equals one of the `subUnitNumber`s, ignoring only case and spacing.
 - **Otherwise** `partial`: the building first (you may always qualify the building
   itself), then the units of the floor you stated, or every unit of the building
   when you stated no floor or it has no units on that floor. With
-  `provideAlternative` not `true`, `fail`.
+  `provideAlternative: false`, `fail`.
 
 **Apartments are matched exactly as we hold them, and not interpreted.** We hold
 each unit's designation as it is recorded for the network: often a floor-and-number
@@ -4272,8 +4272,8 @@ one of two kinds.
 - the contact details: `name`, `emailAddress` and `number` (use your own)
 - your own references: item ids, `externalId`, and the `reason` of a decline
 - `buyerRequestedQuoteLevel`: `firm` or `budgetary` (see [Quote](#quote))
-- `provideAlternative`: `true` asks address validation for alternatives when there is
-  no exact match
+- `provideAlternative`: `true` (also when omitted) asks address validation for
+  alternatives when there is no exact match; MEF asks you to always send `true`
 - the product choices: bandwidths (`irValue`), the contract term
   (`requestedQuoteItemTerm.duration.amount`, in months) and the IPv4 prefixes, within
   what [`GET /productOffering`](#product-catalogue) lists for you
@@ -4331,6 +4331,7 @@ Validate each saved address again and store the id returned.
 | Address validation: which alternatives are offered, and in what order | up to 5 buildings in the postcode whose street begins with your street's first word, alphabetically, numbers ignored | the same street and number in another city first, then the same number with another suffix, then the nearest numbers, then streets containing every word of yours. Only the first of these that finds any |
 | Address validation: how many alternatives | at most 5 | every building with your street and number (or its suffixes); at most 20 otherwise |
 | Address validation: an empty `city` where the address is held in two cities of the postcode | `success` with one of the two | `partial` with both. Every other `success`, and its `id`, is unchanged |
+| Address validation: a request without `provideAlternative` | read as `false`: no alternatives, so `fail` whenever there is no exact match | read as `true`, as MEF intends: alternatives are offered. Send `false` to keep the old answer |
 | Address validation: `city` and `locality` | `city` described as optional | `city` must be present and is the commune of the postcode; a quarter goes in `locality`, which is accepted and not used |
 
 ### Upcoming - Additive - on staging, not yet in production
