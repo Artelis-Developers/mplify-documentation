@@ -14,7 +14,7 @@ angle brackets, such as `<ADDRESS_ID>`, is a **placeholder**: replace it, bracke
 included, with your own value. See [About this document](#about-this-document) for
 how the examples were checked.
 
-**Latest change:** Upcoming (Breaking), four addresses are no longer our datacenters; also new, Connect-Ethernet as an EPL to our datacenters, with `GET /geographicSite` and `GET /enni` - see [Changelog](#changelog).
+**Latest change:** Upcoming (Breaking), address validation offers our address when the city is a quarter, and finds the building you meant first; four addresses are no longer our datacenters; also new, Connect-Ethernet as an EPL to our datacenters, with `GET /geographicSite` and `GET /enni` - see [Changelog](#changelog).
 
 New here? Read the **Getting started** list under [Contents](#contents) in order: it
 takes you from the products we sell to a placed order. The
@@ -3544,7 +3544,7 @@ Take `bestMatchGeographicAddress.id` and use it as a `place` on the next step.
 | `validationResult` | Carries | Meaning |
 |---|---|---|
 | `success` | `bestMatchGeographicAddress` | the building you sent |
-| `partial` | `alternateGeographicAddress` only | no exact match; these are buildings in the same postcode whose street begins like yours. Review one before using its id |
+| `partial` | `alternateGeographicAddress` only | no exact match; these are the buildings in the same postcode that may be the one you meant, best first (see [When there is no exact match](#a-quarter-as-the-city)). Review one before using its id |
 | `fail` | neither | no match, and no alternatives (or `provideAlternative` was not `true`) |
 
 The best match and each alternative is **our** record of the building: a
@@ -3562,9 +3562,68 @@ or how punctuation is written: `Rue de l'Etang`, `rue de l’étang` and
 (`4A` and `4a` agree; `4` does not match `4A`). Send it in `streetNr`, or split
 across `streetNrSuffix` and `streetNrLast` as MEF intends - `"streetNr": "4",
 "streetNrSuffix": "A"` is `4A`. `streetNr` may be omitted for a building that has
-none. The postcode may carry the country prefix (`L-1624`). `city` is optional;
-when given it must be the building's. `streetName`, `postcode` and `city` must be
-present.
+none. The postcode may carry the country prefix (`L-1624`). `streetName`,
+`postcode` and `city` must be present. Send the **commune** of the postcode in
+`city` (`Luxembourg` for `2350`), and a quarter or village, if you have one, in
+`locality` (`Gasperich`); `locality` is accepted and not used. A best match must be in
+the `city` you send. If the address is held in more than one city of the postcode
+and you send an empty `city`, there is no best match: you receive `partial` with
+each.
+
+<a id="a-quarter-as-the-city"></a>
+
+**When there is no exact match.** With `provideAlternative: true`, you receive the
+buildings in the postcode you sent that may be the one you meant, from the first of
+these that finds any - never padded with the next:
+
+1. your street and number, in a different city - a quarter sent as the city, for
+   example. All of them;
+2. your street, the same number with another suffix or range (`3A`, `3-5` for `3`;
+   never `30`). All of them;
+3. your street, the nearest other numbers, nearest first. At most 20;
+4. other streets that contain every word of yours, in any order, ignoring `de`,
+   `du`, `la` and similar (`Rue Piret` finds `RUE JEAN PIRET`), your number first.
+   At most 20.
+
+Spelling mistakes are not corrected, and we do not look outside the postcode. A
+quarter sent as the city:
+
+```json
+{
+  "provideAlternative": true,
+  "submittedGeographicAddress": {
+    "@type": "FieldedAddress",
+    "streetName": "Rue Jean Piret", "streetNr": "3",
+    "postcode": "2350", "city": "Gasperich", "country": "Luxembourg"
+  }
+}
+```
+
+is answered with our address, in Luxembourg:
+
+```json
+{
+  "validationResult": "partial",
+  "provideAlternative": true,
+  "submittedGeographicAddress": {
+    "@type": "FieldedAddress",
+    "streetName": "Rue Jean Piret", "streetNr": "3",
+    "postcode": "2350", "city": "Gasperich", "country": "Luxembourg"
+  },
+  "alternateGeographicAddress": [
+    {
+      "id": "696001023500100002",
+      "href": "https://<host>/<stage>/billie/geographicAddress/696001023500100002",
+      "@type": "FieldedAddress",
+      "streetName": "RUE JEAN PIRET", "streetNr": "3",
+      "postcode": "2350", "city": "LUXEMBOURG", "country": "Luxembourg",
+      "hasPublicSite": false, "allowsNewSite": true
+    }
+  ]
+}
+```
+
+Use that `id` as the `place` of your POQ.
 
 **What we refuse, with `422 invalidValue`:**
 
@@ -4268,6 +4327,11 @@ Validate each saved address again and store the id returned.
 | Change | Before | Now |
 |---|---|---|
 | Four addresses are no longer our datacenters: 2 and 4 Rue Edmond Reuter, Contern (`696001053260100024`, `696001053260100025`); 4 Rue de l'Etang, Contern (`696001053260100027`); Findel Airport (`696001013600100001`) | answered green `On-Net` for every product, and quoted at your price list's datacenter price | qualified and priced like any other address. They are not listed by `GET /geographicSite`, and an EPL ending at one is refused with `422 referenceNotFound`. Already in effect on both environments since 21 December 2026: our address data is shared |
+| Address validation: a city that is not the building's, e.g. a quarter (`Gasperich` for `2350`) | `fail` | `partial`, offering our address in its own city, with the `id` to use in a POQ. See [When there is no exact match](#a-quarter-as-the-city) |
+| Address validation: which alternatives are offered, and in what order | up to 5 buildings in the postcode whose street begins with your street's first word, alphabetically, numbers ignored | the same street and number in another city first, then the same number with another suffix, then the nearest numbers, then streets containing every word of yours. Only the first of these that finds any |
+| Address validation: how many alternatives | at most 5 | every building with your street and number (or its suffixes); at most 20 otherwise |
+| Address validation: an empty `city` where the address is held in two cities of the postcode | `success` with one of the two | `partial` with both. Every other `success`, and its `id`, is unchanged |
+| Address validation: `city` and `locality` | `city` described as optional | `city` must be present and is the commune of the postcode; a quarter goes in `locality`, which is accepted and not used |
 
 ### Upcoming - Additive - on staging, not yet in production
 
