@@ -4,7 +4,7 @@
 
 # Cegecom MEF LSO Sonata (Billie) API
 
-**Last updated:** 15 December 2026
+**Last updated:** 22 December 2026
 
 Serviceability, quoting and ordering for Connect-Ethernet (Carrier Ethernet) and
 internet access, to the **MEF LSO Sonata Billie** release.
@@ -14,7 +14,7 @@ angle brackets, such as `<ADDRESS_ID>`, is a **placeholder**: replace it, bracke
 included, with your own value. See [About this document](#about-this-document) for
 how the examples were checked.
 
-**Latest change:** Upcoming (Breaking), address validation offers our address when the city is a quarter, and finds the building you meant first; also new, Connect-Ethernet as an EPL to our datacenters, with `GET /geographicSite` and `GET /enni` - see [Changelog](#changelog).
+**Latest change:** 22 December 2026 (Breaking), address validation offers our address when the city is a quarter, and finds the building you meant first; also new, Connect-Ethernet as an EPL to our datacenters, with `GET /geographicSite` and `GET /enni` - see [Changelog](#changelog).
 
 New here? Read the **Getting started** list under [Contents](#contents) in order: it
 takes you from the products we sell to a placed order. The
@@ -4343,7 +4343,7 @@ production. It is dated with the day it reaches production.
 to you. Above all: **address ids issued before 13 November 2026 no longer work.**
 Validate each saved address again and store the id returned.
 
-### Upcoming - Breaking - on staging, not yet in production
+### 22 December 2026 - Breaking
 
 | Change | Before | Now |
 |---|---|---|
@@ -4354,7 +4354,7 @@ Validate each saved address again and store the id returned.
 | Address validation: a request without `provideAlternative` | read as `false`: no alternatives, so `fail` whenever there is no exact match | read as `true`, as MEF intends: alternatives are offered. Send `false` to keep the old answer |
 | Address validation: `city` and `locality` | `city` described as optional | `city` must be present and is the commune of the postcode; a quarter goes in `locality`, which is accepted and not used |
 
-### Upcoming - Additive - on staging, not yet in production
+### 22 December 2026 - Additive
 
 | Change | Before | Now |
 |---|---|---|
