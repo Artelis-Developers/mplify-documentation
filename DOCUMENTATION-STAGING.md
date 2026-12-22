@@ -14,7 +14,7 @@ angle brackets, such as `<ADDRESS_ID>`, is a **placeholder**: replace it, bracke
 included, with your own value. See [About this document](#about-this-document) for
 how the examples were checked.
 
-**Latest change:** Upcoming (Breaking), address validation offers our address when the city is a quarter, and finds the building you meant first; four addresses are no longer our datacenters; also new, Connect-Ethernet as an EPL to our datacenters, with `GET /geographicSite` and `GET /enni` - see [Changelog](#changelog).
+**Latest change:** Upcoming (Breaking), address validation offers our address when the city is a quarter, and finds the building you meant first; also new, Connect-Ethernet as an EPL to our datacenters, with `GET /geographicSite` and `GET /enni` - see [Changelog](#changelog).
 
 New here? Read the **Getting started** list under [Contents](#contents) in order: it
 takes you from the products we sell to a placed order. The
@@ -2031,7 +2031,9 @@ on a POQ, `quoteItemRelationship` on a quote):
 
 The EPL also states `evcEndPoints`: exactly two, one per UNI, each with its rate and
 `uni.href`. The MEF schema requires `uni.href`, but we never read it: the relationships
-decide which UNI is which end. We recommend putting the UNI item's `id` there.
+decide which UNI is which end. The schema types it as a URI, so we recommend
+`urn:item:` followed by the UNI item's `id` (`urn:item:poq-uni-a`): a schema-checking
+tool accepts it, and a reader sees which item is meant. Any non-empty value is accepted.
 
 **Refused at POQ and quote, with `422`:**
 
@@ -2135,7 +2137,7 @@ This 300 Mbps POQ, with a cross-connect, is a complete request template:
           "evcEndPoints": [
             {
               "uni": {
-                "href": "poq-uni-a"
+                "href": "urn:item:poq-uni-a"
               },
               "ingressBandwidthProfilePerClassofServiceName": [
                 {
@@ -2151,7 +2153,7 @@ This 300 Mbps POQ, with a cross-connect, is a complete request template:
             },
             {
               "uni": {
-                "href": "poq-uni-z"
+                "href": "urn:item:poq-uni-z"
               },
               "ingressBandwidthProfilePerClassofServiceName": [
                 {
@@ -2192,7 +2194,9 @@ This 300 Mbps POQ, with a cross-connect, is a complete request template:
 ```
 
 `ingressBandwidthProfilePerClassofServiceName` is spelt with a lower-case `of`, as in
-the MEF EPL schema (the Access E-Line's is `...PerClassOfServiceName`).
+the MEF EPL schema (the Access E-Line's is `...PerClassOfServiceName`). The EPL schema
+types it as one object while its description says a list; both are accepted, an
+object read as a list of one.
 
 **What the POQ answers, per item:**
 
@@ -2351,7 +2355,7 @@ one states none.
           "evcEndPoints": [
             {
               "uni": {
-                "href": "poq-uni-a"
+                "href": "urn:item:poq-uni-a"
               },
               "ingressBandwidthProfilePerClassofServiceName": [
                 {
@@ -2367,7 +2371,7 @@ one states none.
             },
             {
               "uni": {
-                "href": "poq-uni-z"
+                "href": "urn:item:poq-uni-z"
               },
               "ingressBandwidthProfilePerClassofServiceName": [
                 {
@@ -2544,7 +2548,7 @@ now end in `:quote`, and the item relationship is `quoteItemRelationship`:
           "evcEndPoints": [
             {
               "uni": {
-                "href": "quote-uni-a"
+                "href": "urn:item:quote-uni-a"
               },
               "ingressBandwidthProfilePerClassofServiceName": [
                 {
@@ -2560,7 +2564,7 @@ now end in `:quote`, and the item relationship is `quoteItemRelationship`:
             },
             {
               "uni": {
-                "href": "quote-uni-z"
+                "href": "urn:item:quote-uni-z"
               },
               "ingressBandwidthProfilePerClassofServiceName": [
                 {
@@ -2851,7 +2855,7 @@ the POQ refused. Each item must match the POQ item it names, its datacenter incl
           "evcEndPoints": [
             {
               "uni": {
-                "href": "quote-uni-a"
+                "href": "urn:item:quote-uni-a"
               },
               "ingressBandwidthProfilePerClassofServiceName": [
                 {
@@ -2867,7 +2871,7 @@ the POQ refused. Each item must match the POQ item it names, its datacenter incl
             },
             {
               "uni": {
-                "href": "quote-uni-z"
+                "href": "urn:item:quote-uni-z"
               },
               "ingressBandwidthProfilePerClassofServiceName": [
                 {
@@ -3056,7 +3060,7 @@ item it orders, and restates its product with URNs ending in `:order`:
           "evcEndPoints": [
             {
               "uni": {
-                "href": "quote-uni-a"
+                "href": "urn:item:quote-uni-a"
               },
               "ingressBandwidthProfilePerClassofServiceName": [
                 {
@@ -3072,7 +3076,7 @@ item it orders, and restates its product with URNs ending in `:order`:
             },
             {
               "uni": {
-                "href": "quote-uni-z"
+                "href": "urn:item:quote-uni-z"
               },
               "ingressBandwidthProfilePerClassofServiceName": [
                 {
@@ -3222,7 +3226,7 @@ Otherwise an EPL order follows exactly the rules of an Access E-Line order. It s
           "evcEndPoints": [
             {
               "uni": {
-                "href": "quote-uni-a"
+                "href": "urn:item:quote-uni-a"
               },
               "ingressBandwidthProfilePerClassofServiceName": [
                 {
@@ -3238,7 +3242,7 @@ Otherwise an EPL order follows exactly the rules of an Access E-Line order. It s
             },
             {
               "uni": {
-                "href": "quote-uni-z"
+                "href": "urn:item:quote-uni-z"
               },
               "ingressBandwidthProfilePerClassofServiceName": [
                 {
@@ -3435,6 +3439,20 @@ chose in `productOffering.id`, and the quote and order must name that offering.
 
 The UNI's physical link (`listofPhysicalLinks`) is not checked by the API; agree it with
 Cegecom.
+
+**Required by the EPL order schemas, not by us.** Billie's EPL and Subscriber UNI
+`:order` schemas mark fields required that we do not ask for yet, and our
+[EPL order](#epl-order) examples leave them out:
+
+- EPL: `availableMegLevel`, and on each `evcEndPoints` item `identifier` and
+  `subscriberMegMip`;
+- Subscriber UNI: `instantiation`, `listOfPhyLinks`, `linkAggregation`,
+  `maximumServiceFrameSize`, `linkOAM`, `meg`, `l2cpAddressSet`, `l2cpPeering`.
+
+An order without them is accepted. If your tooling checks requests against the schema
+and adds them, they are accepted too, and kept and compared like any optional field
+(see [The same product through the flow](#the-same-product-through-the-flow)): send
+them on the POQ and quote as well, or the order is a mismatch.
 
 ### Internet product configuration
 
@@ -3749,7 +3767,8 @@ validation answers for that building. You can use it as an address id, and
 **Filter.** `siteType` is the only filter. `?siteType=public` lists every site and
 `?siteType=private` lists none. Any other value is `400 invalidQuery`, and an empty
 value is `400 missingQueryValue`. Billie's other filters (`name`, `city`, `postcode`
-and the rest) are not served: the list is short enough to filter yourself.
+and the rest) are not served and are ignored: `?name=...` returns the whole list,
+not the sites that match. The list is short enough to filter yourself.
 
 `GET /geographicSite/{id}` answers one site exactly as the list gives it. An id that
 is not one of our datacenters, including the address id of any other building, is
@@ -3764,7 +3783,7 @@ GET /enni
 Lists **your own** ENNIs, the handovers between our network and yours. These are
 what an Access E-Line ends at. With none, buy an [EPL to a datacenter](#epl-to-a-datacenter)
 instead. This is a **Cegecom extension**, not part of MEF
-Billie, which has no way to list ENNIs.
+Billie. Billie's way to list them is its Product Inventory API, which we do not serve.
 
 You see only the ENNIs assigned to your API key's account, never another operator's.
 If you have none, the answer is an empty list `[]`. The list is read live, and there
@@ -4328,7 +4347,6 @@ Validate each saved address again and store the id returned.
 
 | Change | Before | Now |
 |---|---|---|
-| Four addresses are no longer our datacenters: 2 and 4 Rue Edmond Reuter, Contern (`696001053260100024`, `696001053260100025`); 4 Rue de l'Etang, Contern (`696001053260100027`); Findel Airport (`696001013600100001`) | answered green `On-Net` for every product, and quoted at your price list's datacenter price | qualified and priced like any other address. They are not listed by `GET /geographicSite`, and an EPL ending at one is refused with `422 referenceNotFound`. Already in effect on both environments since 21 December 2026: our address data is shared |
 | Address validation: a city that is not the building's, e.g. a quarter (`Gasperich` for `2350`) | `fail` | `partial`, offering our address in its own city, with the `id` to use in a POQ. See [When there is no exact match](#a-quarter-as-the-city) |
 | Address validation: which alternatives are offered, and in what order | up to 5 buildings in the postcode whose street begins with your street's first word, alphabetically, numbers ignored | the same street and number in another city first, then the same number with another suffix, then the nearest numbers, then streets containing every word of yours. Only the first of these that finds any |
 | Address validation: how many alternatives | at most 5 | every building with your street and number (or its suffixes); at most 20 otherwise |
@@ -4347,6 +4365,12 @@ Validate each saved address again and store the id returned.
 | `GET /productOffering`: `productConfigurationTypes` on `CONNECT-ETHERNET-*` and `CONNECT-ETHERNET-UNI` | absent | every product the offering can be quoted as, with its URN per endpoint. `productConfigurationType` is unchanged |
 | `GET /productOffering`: a `CROSS-CONNECT` entry | absent | listed, `soldSeparately: false`, when your price list prices it |
 | An Access E-Line refused for its ENNI reference | the message said what was wrong | the same code and `propertyPath`; the message also suggests an EPL to one of our datacenters |
+
+### 21 December 2026 - Breaking
+
+| Change | Before | Now |
+|---|---|---|
+| Four addresses are no longer our datacenters: 2 and 4 Rue Edmond Reuter, Contern (`696001053260100024`, `696001053260100025`); 4 Rue de l'Etang, Contern (`696001053260100027`); Findel Airport (`696001013600100001`) | answered green `On-Net` for every product, and quoted at your price list's datacenter price | qualified and priced like any other address. They are not listed by `GET /geographicSite`, and an EPL ending at one is refused with `422 referenceNotFound`. In effect on both environments: our address data is shared |
 
 ### 15 December 2026 - Breaking
 
