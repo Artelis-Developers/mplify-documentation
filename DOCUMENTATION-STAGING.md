@@ -2042,6 +2042,7 @@ decide which UNI is which end. We recommend putting the UNI item's `id` there.
 | UNI Z's place is not a `GeographicSiteRef` | `invalidValue` | UNI Z's `place/<n>/@type` |
 | UNI Z's site is not one of our datacenters | `referenceNotFound` | UNI Z's `place/<n>/id` |
 | UNI A and UNI Z are the same site. To connect within one datacenter, ask for a cross-connect | `invalidValue` | the EPL's relationships |
+| a cross-connect with no `UNI_REFERENCE`, even with a `place` of its own: it is never sold alone | `missingProperty` | the cross-connect's relationships |
 | a cross-connect whose `UNI_REFERENCE` is not an EPL's UNI Z | `invalidValue` | the cross-connect's relationships |
 | on a quote: a Subscriber UNI that no EPL names | `invalidValue` | the UNI item |
 
@@ -3915,7 +3916,8 @@ past that date is refused with `422 invalidValue` on
 
 **Every item needs an install location:** `product.place`, or for an Access E-Line its
 UNI's, for an EPL its UNI A's, and for a cross-connect its UNI Z's. An item with neither is refused with `422 missingProperty` on
-`/quoteItem/{n}/product/place`.
+`/quoteItem/{n}/product/place`; a cross-connect is refused earlier, on its
+relationships, because it must always name its UNI Z.
 
 Each item must describe the product its POQ item qualified: see
 [the same product through the flow](#the-same-product-through-the-flow).
